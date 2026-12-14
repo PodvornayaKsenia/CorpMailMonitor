@@ -1,0 +1,12 @@
+build/
+.env
+.env.*
+display.xauth
+*.user
+display.xauth.*
+
+backups/
+*.json
+*.cmb
+
+/CorpMailMonitor-v4-update.zip

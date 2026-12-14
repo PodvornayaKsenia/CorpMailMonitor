@@ -1,0 +1,62 @@
+name: corpmail-v5
+services:
+  db:
+    image: postgres:16-bookworm
+    command: ["postgres", "-c", "log_min_error_statement=panic", "-c", "log_error_verbosity=terse"]
+    environment:
+      POSTGRES_DB: corp
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run setup.sh first}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      CLIENT_PASSWORD: ${CLIENT_PASSWORD:?Run setup.sh first}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "corp"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  preview:
+    image: postgres:16-bookworm
+    command: ["postgres", "-c", "log_min_error_statement=panic", "-c", "log_error_verbosity=terse"]
+    environment:
+      POSTGRES_DB: preview
+      POSTGRES_PASSWORD: ${PREVIEW_PASSWORD:?Run setup.sh first}
+      READER_PASSWORD: ${READER_PASSWORD:?Run setup.sh first}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    tmpfs:
+      - /var/lib/postgresql/data:size=256m
+    volumes:
+      - ./preview:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "preview"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    image: corpmail-v5-client:${APP_IMAGE_TAG:-local}
+    build: .
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      PGHOST: db
+      CLIENT_PASSWORD: ${CLIENT_PASSWORD}
+      READER_PASSWORD: ${READER_PASSWORD}
+      BACKUP_DIR: /backups
+      DISPLAY: ${DISPLAY:-:0}
+      QT_QPA_PLATFORM: xcb
+      QT_X11_NO_MITSHM: "1"
+      XAUTHORITY: /tmp/corp.xauth
+    depends_on:
+      preview:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backups:/backups
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - ./display.xauth:/tmp/corp.xauth:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  data:

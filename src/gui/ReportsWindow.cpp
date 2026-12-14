@@ -1,0 +1,230 @@
+#include "ReportsWindow.h"
+#include "ReportStore.h"
+#include "UiControls.h"
+#include "DialogButtons.h"
+#include <QComboBox>
+#include <QDateEdit>
+#include <QDir>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <QSqlError>
+#include <QTableWidget>
+
+ReportsWindow::ReportsWindow(Database& database, QWidget* parent)
+	: ListWindow(database, parent, "Сохранённые отчёты")
+{
+	QHBoxLayout* actions = new QHBoxLayout;
+	layout->insertLayout(1, actions);
+	Button(actions, "Сформировать отчёт", [this]() {
+		Guard([this]() { SaveReport(); });
+	})->setObjectName("primary");
+	Button(actions, "Открыть сохранённый", [this]() {
+		Guard([this]() { OpenReport(Key(Selected())); });
+	});
+	Button(actions, "Сравнить отчёты", [this]() {
+		Guard([this]() { CompareReports(); });
+	});
+	actions->addStretch();
+
+	QWidget* list = new QWidget;
+	list->setLayout(layout);
+	pages = new QStackedLayout(this);
+	pages->addWidget(list);
+
+	QWidget* report = new QWidget;
+	pages->addWidget(report);
+	QVBoxLayout* box = new QVBoxLayout(report);
+	QHBoxLayout* buttons = new QHBoxLayout;
+	box->addLayout(buttons);
+	Button(buttons, "К списку отчётов", [this]() {
+		pages->setCurrentIndex(0);
+	});
+	buttons->addStretch();
+	Button(buttons, "Экспортировать JSON", [this]() {
+		ExportReport();
+	})->setObjectName("primary");
+
+	totals = new QLabel;
+	totals->setWordWrap(true);
+	totals->setStyleSheet("background:#f0e9fa; color:#482977; padding:12px; border-radius:6px;");
+	box->addWidget(totals);
+	message = new QLabel;
+	message->setTextFormat(Qt::PlainText);
+	message->setWordWrap(true);
+	box->addWidget(message);
+	details = new ListWindow(db, report, "Содержимое отчёта");
+	box->addWidget(details, 1);
+}
+
+void ReportsWindow::Reload()
+{
+	pages->setCurrentIndex(0);
+	Load("reports");
+}
+
+void ReportsWindow::OpenReport(const QString& key)
+{
+	QSqlQuery data = db.Run("summary", {{"key", key}});
+	if (!data.next())
+		throw InputError("Отчёт недоступен. Обнови список.");
+
+	summary = {
+		{"from", data.value(0).toString()},
+		{"to", data.value(1).toString()},
+		{"selection", data.value(2).toString()},
+		{"total", data.value(3).toInt()},
+		{"low", data.value(4).toInt()},
+		{"review", data.value(5).toInt()},
+		{"high", data.value(6).toInt()}
+	};
+
+	QString first = QDate::fromString(summary["from"].toString(), Qt::ISODate).toString("dd.MM.yyyy");
+	QString last = QDate::fromString(summary["to"].toString(), Qt::ISODate).toString("dd.MM.yyyy");
+	details->SetHeading("Отчёт за " + first + " — " + last);
+	totals->setText(QString("%1   ·   Всего писем %2   ·   Низкий риск %3   ·   Требуют проверки %4   ·   Высокий риск %5")
+		.arg(summary["selection"].toString())
+		.arg(summary["total"].toInt())
+		.arg(summary["low"].toInt())
+		.arg(summary["review"].toInt())
+		.arg(summary["high"].toInt()));
+	message->setStyleSheet("");
+	message->setText("В JSON попадут период, отбор и количество писем по уровням риска. Адреса и темы останутся в программе.");
+	details->Load("reportRows", {{"key", key}});
+	pages->setCurrentIndex(1);
+}
+
+void ReportsWindow::ExportReport()
+{
+	QString folder = qEnvironmentVariable("BACKUP_DIR", QDir::homePath());
+	QString stamp = QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmss-zzz");
+	QString path = folder + "/report-" + stamp + ".json";
+	QByteArray bytes = QJsonDocument(summary).toJson();
+	QSaveFile file(path);
+
+	if (QFileInfo::exists(path) || !file.open(QIODevice::WriteOnly)
+		|| !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+		|| file.write(bytes) != bytes.size() || !file.commit())
+	{
+		message->setStyleSheet("color:#b42336");
+		message->setText("Не удалось сохранить сводку. Проверь доступ к папке.");
+		return;
+	}
+
+	message->setStyleSheet("color:#165841");
+	message->setText("Сводка сохранена в " + path);
+}
+
+void ReportsWindow::SaveReport()
+{
+	QDialog dialog(this);
+	dialog.setWindowTitle("Внешние получатели за период");
+	QFormLayout form(&dialog);
+	QDateEdit first, last;
+	for (QDateEdit* field : {&first, &last})
+	{
+		field->setDateRange(QDate(2000, 1, 1), QDate(2100, 12, 31));
+		field->setDate(QDateTime::currentDateTimeUtc().date());
+		field->setCalendarPopup(true);
+		field->setDisplayFormat("dd.MM.yyyy");
+	}
+	QComboBox mode, orderBy;
+	mode.addItems({"Все внешние", "Требуют проверки", "Высокий риск"});
+	orderBy.addItems({"По времени", "По убыванию риска"});
+	form.addRow("Отбор", &mode);
+	form.addRow("Порядок", &orderBy);
+	form.addRow("С даты, UTC", &first);
+	form.addRow("По дату включительно, UTC", &last);
+	QLabel* error = ErrorLabel(form);
+	DialogButtons(form, dialog);
+	while (dialog.exec() == QDialog::Accepted)
+	{
+		if (first.date()>last.date())
+		{
+			error->setText("Начало периода позже окончания.");
+			continue;
+		}
+		QSqlQuery result = ReportStore::Save(
+			db, first.date(), last.date(), mode.currentIndex(), orderBy.currentIndex() == 1
+		);
+		if (!result.next())
+			throw DatabaseError("Не удалось прочитать результат сохранения.");
+		QString key = result.value(0).toString();
+		Load("reports");
+		for (int row = 0; row < table->rowCount(); ++row)
+		{
+			if (Key(row) == key)
+				table->selectRow(row);
+		}
+		OpenReport(key);
+		return;
+	}
+}
+
+static QString Difference(int count)
+{
+	if (count > 0)
+		return "+" + QString::number(count);
+	return QString::number(count);
+}
+
+void ReportsWindow::CompareReports()
+{
+	int row = Selected();
+	QString first = Key(row);
+	QDialog dialog(this);
+	dialog.setWindowTitle("Сравнение отчётов");
+	QFormLayout form(&dialog);
+	QComboBox second;
+	QSqlQuery choices = db.Run("choices", {{"key", first}});
+	while (choices.next())
+	{
+		QString text = choices.value(1).toString() + " — " + choices.value(2).toString();
+		text += " · " + choices.value(4).toString() + " · создан " + choices.value(3).toString();
+		second.addItem(text, choices.value(0));
+	}
+
+	if (choices.lastError().isValid())
+		throw DatabaseError("Не удалось прочитать список отчётов.");
+
+	QString filter = Cell(row, 6) + " · дней в периоде " + Cell(row, 5);
+	if (second.count() == 0)
+		throw InputError(filter + ". Нет второго отчёта с таким же отбором, длительностью и правилами оценки риска.");
+
+	form.addRow("Выбранный отчёт", new QLabel(Cell(row, 2) + " — " + Cell(row, 3)));
+	form.addRow("Отбор", new QLabel(filter));
+	form.addRow("Подходящие отчёты", &second);
+	form.addRow(new QLabel("Совпадают отбор, число дней и правила оценки риска."));
+	DialogButtons(form, dialog, "Сравнить");
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+
+	QSqlQuery rows = ReportStore::Compare(db, first, second.currentData().toString());
+	QStringList lines;
+	int total[2] = {};
+	int high[2] = {};
+	int index = 0;
+	bool all = false;
+	while (rows.next())
+	{
+		all = rows.value(1).toInt() == 0;
+		if (index >= 2)
+			throw InputError("Ожидалось два отчёта.");
+
+		total[index] = rows.value(2).toInt();
+		high[index] = rows.value(3).toInt();
+		QString line = rows.value(0).toString();
+		line += " · писем " + QString::number(total[index]);
+		if (all)
+			line += " · высокий риск " + QString::number(high[index]);
+		lines << line;
+		++index;
+	}
+	if (rows.lastError().isValid() || lines.size() != 2)
+		throw InputError("Отчёты недоступны. Обнови список.");
+
+	QString change = "Второй период минус первый · писем " + Difference(total[1] - total[0]);
+	if (all)
+		change += " · высокий риск " + Difference(high[1] - high[0]);
+	QMessageBox::information(this, "Сравнение отчётов",
+		filter + "\n\n" + lines.join("\n") + "\n\n" + change);
+}

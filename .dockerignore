@@ -1,0 +1,8 @@
+.env*
+display.xauth*
+.git
+build
+
+backups/
+*.json
+*.cmb
