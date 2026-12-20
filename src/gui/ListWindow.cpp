@@ -85,12 +85,12 @@ void ListWindow::Refresh()
 	if (page!="staff")
 		args.insert("skip",offset);
 
-	if (page=="journal" || page=="reportRows")
+	if (page=="queue" || page=="journal")
+		headers = {"№","Отправитель","Получатель","Тема","Время (UTC)","Риск","Статус"};
+	else if (page=="reportRows")
 		headers = {"№","Отправитель","Получатель","Тема","Время (UTC)","Риск"};
-	else if (page=="queue")
-		headers = {"№","Автор","Получатель","Тема","Время (UTC)","Статус","Рассмотрел"};
 	else if (page=="reports")
-		headers = {"№","Составитель","С даты","По дату","Создан (UTC)","Дней","Отбор"};
+		headers = {"№","Пользователь","С даты","По дату","Создан (UTC)","Дней","Отбор","Источник"};
 	else if (page=="history")
 		headers = {"№","Время (UTC)","Кто изменил","Поле","Было","Стало"};
 	else if (page=="audit")
@@ -120,7 +120,7 @@ void ListWindow::Refresh()
 			QTableWidgetItem* item = new QTableWidgetItem(value);
 			item->setToolTip(value.toHtmlEscaped());
 			table->setItem(row,col,item);
-			if ((page=="journal" || page=="reportRows") && col==5)
+			if ((page=="journal" || page=="queue" || page=="reportRows") && col==5 && !value.isEmpty())
 			{
 				int score = value.toInt();
 				item->setText({});
@@ -141,7 +141,14 @@ void ListWindow::Refresh()
 		if (page=="journal")
 		{
 			for (int i=0; i<4; ++i)
-				number->setData(Qt::UserRole+i,query.value(6+i));
+				number->setData(Qt::UserRole+i,query.value(7+i));
+			number->setData(Qt::UserRole + 5, query.value(11));
+			number->setData(Qt::UserRole + 6, query.value(12));
+		}
+		if (page == "queue")
+		{
+			number->setData(Qt::UserRole + 5, query.value(7));
+			number->setData(Qt::UserRole + 7, query.value(8));
 		}
 	}
 	if (query.lastError().isValid())
@@ -169,7 +176,7 @@ void ListWindow::Refresh()
 	else
 		header->setSectionResizeMode(headers.size()-1,QHeaderView::Stretch);
 
-	if (page=="journal" || page=="reportRows")
+	if (page=="journal" || page=="queue" || page=="reportRows")
 	{
 		header->setSectionResizeMode(5,QHeaderView::Fixed);
 		table->setColumnWidth(5,76);
@@ -209,6 +216,8 @@ QString ListWindow::Description(int row) const
 
 QString ListWindow::RiskLevel(int score)
 {
+	if (score == 0)
+		return "Нет признаков";
 	if (score>=80)
 		return "Высокий";
 	if (score>=40)

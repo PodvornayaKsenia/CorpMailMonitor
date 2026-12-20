@@ -37,13 +37,11 @@ Window::Window(Database& database)
 	JournalPage* journal = new JournalPage(database,pages);
 	AddPage("Почтовые события",journal,[journal]() { journal->Reload(); });
 
-	RequestsWindow* requests = new RequestsWindow(database,pages,[journal](QWidget* parent) {
-		journal->Submit(parent);
-	});
-	AddPage("Заявки",requests,[requests]() { requests->Reload(); });
-
 	if (database.security)
 	{
+		RequestsWindow* requests = new RequestsWindow(database, pages);
+		AddPage("На проверке", requests, [requests]() { requests->Reload(); });
+
 		ReportsWindow* reports = new ReportsWindow(database,pages);
 		AddPage("Отчёты",reports,[reports]() { reports->Reload(); });
 

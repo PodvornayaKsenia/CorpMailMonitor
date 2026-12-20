@@ -5,6 +5,8 @@
 #include <QComboBox>
 #include <QDateEdit>
 #include <QDir>
+#include <QFileDialog>
+#include <QFile>
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QSqlError>
@@ -23,6 +25,9 @@ ReportsWindow::ReportsWindow(Database& database, QWidget* parent)
 	});
 	Button(actions, "Сравнить отчёты", [this]() {
 		Guard([this]() { CompareReports(); });
+	});
+	Button(actions, "Импортировать JSON", [this]() {
+		Guard([this]() { ImportReport(); });
 	});
 	actions->addStretch();
 
@@ -88,8 +93,16 @@ void ReportsWindow::OpenReport(const QString& key)
 		.arg(summary["review"].toInt())
 		.arg(summary["high"].toInt()));
 	message->setStyleSheet("");
-	message->setText("В JSON попадут период, отбор и количество писем по уровням риска. Адреса и темы останутся в программе.");
-	details->Load("reportRows", {{"key", key}});
+	bool imported = data.value(7).toBool();
+	details->setVisible(!imported);
+	if (imported)
+		message->setText("Отчёт за " + first + " — " + last
+			+ ". Импорт JSON: файл содержит только сводку. Подлинность данных не подтверждена.");
+	else
+	{
+		message->setText("В JSON попадут период, отбор и количество писем по уровням риска. Адреса и темы останутся в программе.");
+		details->Load("reportRows", {{"key", key}});
+	}
 	pages->setCurrentIndex(1);
 }
 
@@ -111,7 +124,37 @@ void ReportsWindow::ExportReport()
 	}
 
 	message->setStyleSheet("color:#165841");
-	message->setText("Сводка сохранена в " + path);
+	message->setText("Сводка сохранена в " + path
+		+ (details->isHidden() ? ". Источник: импорт JSON, подлинность не подтверждена." : ""));
+}
+
+void ReportsWindow::ImportReport()
+{
+	QString folder = qEnvironmentVariable("BACKUP_DIR", QDir::homePath());
+	QString path = QFileDialog::getOpenFileName(this, "Импорт отчёта", folder, "Отчёты JSON (*.json)");
+	if (path.isEmpty())
+		return;
+
+	QFile file(path);
+	if (!file.open(QIODevice::ReadOnly))
+		throw InputError("Не удалось открыть файл отчёта.");
+
+	QByteArray bytes = file.read(65537);
+	if (file.error() != QFileDevice::NoError || bytes.size() > 65536)
+		throw InputError("Не удалось прочитать файл. Размер отчёта должен быть не более 64 КиБ.");
+
+	QJsonParseError error;
+	QJsonDocument document = QJsonDocument::fromJson(bytes, &error);
+	if (error.error != QJsonParseError::NoError || !document.isObject())
+		throw InputError("Неверный формат JSON.");
+
+	QSqlQuery result = db.Run("importReport", {{"data", QString::fromUtf8(document.toJson(QJsonDocument::Compact))}});
+	if (!result.next())
+		throw DatabaseError("Не удалось прочитать результат импорта.");
+
+	QString key = result.value(0).toString();
+	Load("reports");
+	OpenReport(key);
 }
 
 void ReportsWindow::SaveReport()
@@ -170,6 +213,8 @@ static QString Difference(int count)
 void ReportsWindow::CompareReports()
 {
 	int row = Selected();
+	if (Cell(row, 7) == "Импорт JSON")
+		throw InputError("Импортированные сводки нельзя сравнивать: версия правил оценки риска неизвестна.");
 	QString first = Key(row);
 	QDialog dialog(this);
 	dialog.setWindowTitle("Сравнение отчётов");

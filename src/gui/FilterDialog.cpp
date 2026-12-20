@@ -14,7 +14,7 @@ void JournalPage::BuildFilters()
 	filters->setObjectName("filters");
 	QGridLayout* fields = new QGridLayout(filters);
 	address = new QLineEdit;
-	address->setPlaceholderText(db.security ? "Адрес отправителя" : "Адрес получателя");
+	address->setPlaceholderText(db.security ? "Адрес отправителя" : "Адрес собеседника");
 	risk = new QComboBox;
 	risk->addItems({"Любой риск","От 40 баллов","От 80 баллов"});
 	domain = new QComboBox;
@@ -82,6 +82,7 @@ void JournalPage::Reset()
 
 void JournalPage::Search()
 {
+	filter["folder"] = folder->currentData();
 	filter["subject"] = subject->text().trimmed().isEmpty() ? QStringLiteral("") : subject->text().trimmed();
 	Load("journal",filter);
 }

@@ -7,6 +7,7 @@ find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 
 add_library(mailcore STATIC
 	src/storage/Auth.cpp
+	src/storage/MailCheck.cpp
 	src/backup/BackupCrypto.cpp
 	src/backup/BackupService.cpp
 	src/backup/Preview.cpp
@@ -21,6 +22,8 @@ target_link_libraries(mailcore PUBLIC Qt6::Sql OpenSSL::Crypto)
 
 set(gui
 	src/gui/Window.cpp
+	src/gui/LetterDialog.cpp
+	src/gui/MailSettings.cpp
 	src/gui/ListWindow.cpp
 	src/gui/JournalPage.cpp
 	src/gui/ReportsWindow.cpp
@@ -33,6 +36,10 @@ add_executable(CorpMailMonitor src/gui/main.cpp ${gui})
 target_link_libraries(CorpMailMonitor PRIVATE mailcore Qt6::Widgets)
 
 set(requests
+	settings
+	saveSettings
+	importMail
+	review
 	firstRun
 	challenge
 	createUser
@@ -40,6 +47,7 @@ set(requests
 	disableUser
 	history
 	summary
+	importReport
 	choices
 	exportCopy
 	checkCopy
@@ -65,3 +73,4 @@ foreach(request IN LISTS requests)
     configure_file("sql/${request}.sql" "${CMAKE_CURRENT_BINARY_DIR}/sql/${request}.sql" COPYONLY)
 endforeach()
 
+configure_file(demo_mail.json demo_mail.json COPYONLY)

@@ -9,7 +9,8 @@ SELECT
 		WHEN 0 THEN 'Все внешние'
 		WHEN 1 THEN 'Требуют проверки'
 		ELSE 'Высокий риск'
-	END
+	END,
+	CASE WHEN imported_summary IS NULL THEN 'База данных' ELSE 'Импорт JSON' END
 FROM mail.visible_reports
 ORDER BY id DESC
 LIMIT 101

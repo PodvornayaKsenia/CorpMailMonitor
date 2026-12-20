@@ -16,19 +16,29 @@ SELECT
 	subject,
 	to_char(sent AT TIME ZONE 'UTC', 'DD.MM.YYYY HH24:MI:SS.US'),
 	risk,
+	coalesce(status, 'Запись журнала') AS state,
 	version,
 	external,
 	frequency,
-	keyword
+	keyword,
+	message::text,
+	reviewer
 FROM mail.scores
 CROSS JOIN filter f
 WHERE strpos(lower(scores.subject), lower(f.phrase)) > 0
+	AND CASE CAST(:folder AS text)
+		WHEN 'in' THEN status = 'Входящие'
+		WHEN 'spam' THEN status = 'Спам'
+		WHEN 'out' THEN message IS NULL OR message ->> 'direction' = 'out'
+		WHEN 'risk' THEN risk > 0
+		ELSE true
+	END
 	AND risk >= f.minimum
 	AND (
 		f.address = ''
 		OR lower(
 			CASE
-				WHEN mail.access_level() IN ('security', 'admin')
+				WHEN message ->> 'direction' = 'in' OR mail.access_level() IN ('security', 'admin')
 					THEN scores.sender
 				ELSE scores.recipient
 			END

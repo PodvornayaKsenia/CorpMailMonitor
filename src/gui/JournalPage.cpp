@@ -1,7 +1,7 @@
 #include "JournalPage.h"
 #include "UiControls.h"
 #include "MailEventStore.h"
-#include "RequestStore.h"
+#include <QJsonObject>
 #include <QSqlError>
 #include "Validation.h"
 #include <QComboBox>
@@ -39,12 +39,31 @@ JournalPage::JournalPage(Database& database, QWidget* parent)
 	QHBoxLayout* title = new QHBoxLayout;
 	layout->removeWidget(heading);
 	title->addWidget(heading,1);
-	Button(title,db.security ? "Добавить событие" : "Подать заявку",[this]() {
-		Guard([this]() { Entry(false,this); });
-	})->setObjectName("primary");
+	if (db.admin)
+	{
+		Button(title, "Правила", [this]() { Guard([this]() { Settings(); }); });
+		Button(title, "Импорт JSON", [this]() { Guard([this]() { Import(false); }); });
+		Button(title, "Загрузить демо", [this]() { Guard([this]() { Import(true); }); })->setObjectName("primary");
+	}
+	if (db.security)
+		Button(title, "Добавить событие", [this]() { Guard([this]() { Entry(false, this); }); });
 	layout->insertLayout(0,title);
 
 	QHBoxLayout* search = new QHBoxLayout;
+	folder = new QComboBox;
+	if (db.security)
+	{
+		folder->addItem("Все письма", "all");
+		folder->addItem("Только с риском", "risk");
+	}
+	folder->addItem("Входящие", "in");
+	folder->addItem("Исходящие", "out");
+	folder->addItem("Спам", "spam");
+	search->addWidget(folder);
+	connect(folder, &QComboBox::currentIndexChanged, this, [this]() { Search(); });
+	connect(table, &QTableWidget::cellDoubleClicked, this, [this]() {
+		Guard([this]() { OpenLetter(); });
+	});
 	subject = new QLineEdit;
 	subject->setPlaceholderText("Тема письма или её часть");
 	subject->setClearButtonEnabled(true);
@@ -71,6 +90,7 @@ JournalPage::JournalPage(Database& database, QWidget* parent)
 	riskSummary->setTextFormat(Qt::PlainText);
 	summary->addWidget(riskSummary);
 	summary->addStretch();
+	Button(summary, "Открыть", [this]() { Guard([this]() { OpenLetter(); }); });
 	if (db.security)
 		Button(summary,"История",[this]() { Guard([this]() { ShowHistory(); }); });
 	edit = Button(summary,"Изменить",[this]() { Guard([this]() { Entry(true,this); }); });
@@ -83,7 +103,7 @@ JournalPage::JournalPage(Database& database, QWidget* parent)
 	riskReasons->setWordWrap(true);
 	box->addWidget(riskReasons);
 	layout->insertWidget(layout->count()-1,details);
-	details->setVisible(db.security);
+	
 	connect(table,&QTableWidget::itemSelectionChanged,this,&JournalPage::ShowRisk);
 	ShowRisk();
 	Reset();
@@ -94,17 +114,12 @@ void JournalPage::Reload()
 	Guard([this]() { Refresh(); });
 }
 
-void JournalPage::Submit(QWidget* parent)
-{
-	Entry(false,parent);
-}
-
 void JournalPage::Entry(bool editing, QWidget* parent)
 {
 	int row = editing ? Selected() : -1;
 	QDialog dialog(parent);
 	dialog.setMinimumWidth(420);
-	dialog.setWindowTitle(editing ? "Изменение события" : (db.security ? "Добавить событие" : "Подать заявку"));
+	dialog.setWindowTitle(editing ? "Изменение события" : "Добавить событие");
 	QFormLayout form(&dialog);
 	QLineEdit recipient,subject;
 	QDateEdit day;
@@ -120,7 +135,7 @@ void JournalPage::Entry(bool editing, QWidget* parent)
 	QTime originalMinute;
 	QString originalTimestamp;
 	QComboBox author;
-	if (db.security && !editing)
+	if (!editing)
 	{
 		QSqlQuery staff = db.Run("staff");
 		while (staff.next())
@@ -156,10 +171,7 @@ void JournalPage::Entry(bool editing, QWidget* parent)
 	{
 		try
 		{
-			QString title = subject.text();
-			if (!db.security && title.trimmed().isEmpty())
-				title = "—";
-			CheckFields(recipient.text(),title);
+			CheckFields(recipient.text(), subject.text());
 		}
 		catch (const InputError& error)
 		{
@@ -173,21 +185,12 @@ void JournalPage::Entry(bool editing, QWidget* parent)
 			args.insert("sent",originalTimestamp);
 		else
 			args.insert("sent",QDateTime(day.date(),minute,QTimeZone::utc()).toString(Qt::ISODate));
-		if (db.security && !editing)
+		if (!editing)
 			args.insert("author",author.currentData());
 		if (editing && !Confirm(this,"Изменить событие?\n"+Description(row),"Изменить"))
 			return;
-		if (db.security)
-			db.Run(editing ? "edit" : "add",args);
-		else
-			RequestStore::Submit(db,args);
-		if (db.security)
-			Search();
-		else if (parent==this)
-		{
-			status->setStyleSheet("");
-			status->setText("Заявка отправлена. Её статус доступен в разделе «Заявки».");
-		}
+		db.Run(editing ? "edit" : "add", args);
+		Search();
 		return;
 	}
 }
@@ -206,8 +209,9 @@ void JournalPage::ShowRisk()
 {
 	int row = table->currentRow();
 	bool selected = row>=0 && !table->selectedItems().isEmpty() && table->item(row,5);
-	edit->setEnabled(selected);
-	remove->setEnabled(selected);
+	bool manual = selected && Letter(row).isEmpty();
+	edit->setEnabled(manual);
+	remove->setEnabled(manual);
 	if (!selected)
 	{
 		riskSummary->setStyleSheet("");
@@ -216,6 +220,15 @@ void JournalPage::ShowRisk()
 		return;
 	}
 	int score = table->item(row,5)->data(Qt::UserRole).toInt();
+	QJsonObject letter = Letter(row);
+	if (!letter.isEmpty())
+	{
+		riskSummary->setText(QString::number(score) + " баллов · " + RiskLevel(score));
+		riskSummary->setStyleSheet(RiskStyle(score));
+		QString reasons = letter["reasons"].toString();
+		riskReasons->setText(reasons.isEmpty() ? "Признаков риска не обнаружено" : reasons.left(220));
+		return;
+	}
 	bool external = table->item(row,0)->data(Qt::UserRole+1).toBool();
 	int count = table->item(row,0)->data(Qt::UserRole+2).toInt();
 	bool keyword = table->item(row,0)->data(Qt::UserRole+3).toBool();

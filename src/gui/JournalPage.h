@@ -10,11 +10,13 @@ class JournalPage : public ListWindow
 {
 	public:
 		JournalPage(Database& database, QWidget* parent);
-		void Submit(QWidget* parent);
 		void Reload();
 
 	private:
 		QLineEdit* subject;
+		QComboBox* folder;
+		void Import(bool demo);
+		void Settings();
 		QWidget* filters;
 		QLineEdit* address;
 		QComboBox* risk;

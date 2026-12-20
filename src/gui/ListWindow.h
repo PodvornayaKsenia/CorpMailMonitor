@@ -24,6 +24,8 @@ class ListWindow : public QWidget
 		QLabel* status;
 		void Guard(const function<void()>& action);
 		void Refresh();
+		QJsonObject Letter(int row) const;
+		void OpenLetter();
 		int Selected() const;
 		QString Cell(int row, int column) const;
 		QString Key(int row) const;

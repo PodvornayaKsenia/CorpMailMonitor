@@ -2,27 +2,20 @@
 #include "UiControls.h"
 #include "DialogButtons.h"
 #include "RequestStore.h"
+#include <QTableWidget>
 
-RequestsWindow::RequestsWindow(Database& database, QWidget* parent, const function<void(QWidget*)>& submit)
-	: ListWindow(database,parent,"Заявки")
+RequestsWindow::RequestsWindow(Database& database, QWidget* parent)
+	: ListWindow(database, parent, "На проверке")
 {
 	QHBoxLayout* actions = new QHBoxLayout;
-	layout->insertLayout(1,actions);
-	if (db.security)
-	{
-		Button(actions,"Одобрить",[this]() { Guard([this]() { Decide(true); }); });
-		Button(actions,"Отклонить",[this]() { Guard([this]() { Decide(false); }); });
-	}
-	else
-	{
-		Button(actions,"Подать заявку",[this,submit]() {
-			Guard([this,submit]() {
-				submit(this);
-				Load("queue");
-			});
-		});
-	}
+	layout->insertLayout(1, actions);
+	Button(actions, "Открыть", [this]() { Guard([this]() { OpenLetter(); }); });
+	Button(actions, "Одобрить", [this]() { Guard([this]() { Decide(true); }); });
+	Button(actions, "Отклонить", [this]() { Guard([this]() { Decide(false); }); });
 	actions->addStretch();
+	connect(table, &QTableWidget::cellDoubleClicked, this, [this]() {
+		Guard([this]() { OpenLetter(); });
+	});
 }
 
 void RequestsWindow::Reload()
@@ -33,11 +26,13 @@ void RequestsWindow::Reload()
 void RequestsWindow::Decide(bool approve)
 {
 	int row = Selected();
-	if (Cell(row,5)!="На рассмотрении")
-		throw InputError("Эта заявка уже рассмотрена.");
 	QString action = approve ? "Одобрить" : "Отклонить";
-	if (!Confirm(this,action+" заявку от "+Cell(row,1)+"?\n"+Description(row),action))
+	if (!Confirm(this, action + " письмо?\n" + Description(row), action))
 		return;
-	RequestStore::Decide(db,Key(row),approve);
+
+	if (table->item(row, 0)->data(Qt::UserRole + 7).toBool())
+		RequestStore::Decide(db, Key(row), approve);
+	else
+		db.Run("review", {{"key", Key(row)}, {"approve", approve}});
 	Refresh();
 }

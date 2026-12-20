@@ -20,5 +20,7 @@ chmod 700 backups
 docker compose up -d --wait db preview
 docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 \
  -f /docker-entrypoint-initdb.d/6_risk_keywords.sql
+docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/7_mail.sql
+docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/8_report_import.sql
 docker compose build app
 docker compose run --rm --no-deps app

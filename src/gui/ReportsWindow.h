@@ -17,6 +17,7 @@ class ReportsWindow : public ListWindow
 		QLabel* message;
 		QJsonObject summary;
 		void ExportReport();
+		void ImportReport();
 		void SaveReport();
 		void OpenReport(const QString& key);
 		void CompareReports();

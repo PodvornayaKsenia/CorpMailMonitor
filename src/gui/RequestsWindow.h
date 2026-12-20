@@ -4,7 +4,7 @@
 class RequestsWindow : public ListWindow
 {
 	public:
-		RequestsWindow(Database& database, QWidget* parent, const function<void(QWidget*)>& submit);
+		RequestsWindow(Database& database, QWidget* parent);
 
 		void Reload();
 

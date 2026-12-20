@@ -6,6 +6,7 @@ WITH selected AS (
 		AND b.rule_version = a.rule_version
 		AND b.end_day - b.start_day = a.end_day - a.start_day
 	WHERE a.id = :first AND b.id = :second
+		AND a.imported_summary IS NULL AND b.imported_summary IS NULL
 )
 SELECT
 	to_char(r.start_day, 'DD.MM.YYYY') || ' — ' || to_char(r.end_day, 'DD.MM.YYYY'),

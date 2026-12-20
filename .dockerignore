@@ -6,3 +6,5 @@ build
 backups/
 *.json
 *.cmb
+
+!demo_mail.json

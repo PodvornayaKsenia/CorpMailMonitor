@@ -38,6 +38,8 @@ QSqlQuery Database::Run(const QString& file, const QVariantMap& values) const
 		throw InputError("Логин или почта уже заняты.");
 	if (code.contains("P0005"))
 		throw InputError("Выберите активного сотрудника или специалиста ИБ.");
+	if (code.contains("P0007"))
+		throw InputError("Проверьте период, отбор и количество писем в файле отчёта.");
 	if (code.contains("P0006"))
 		throw InputError("В копии у сотрудника другой адрес.");
 	if (code.contains("P0003") || code.contains("22P02"))
