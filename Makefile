@@ -1,4 +1,8 @@
-.PHONY: run demo stop
+.DEFAULT_GOAL := run
+.PHONY: init run demo stop
+
+init:
+	sh run.sh init
 
 run:
 	sh run.sh

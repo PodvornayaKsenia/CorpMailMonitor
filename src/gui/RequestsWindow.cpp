@@ -33,6 +33,7 @@ void RequestsWindow::Decide(bool approve)
 	if (table->item(row, 0)->data(Qt::UserRole + 7).toBool())
 		RequestStore::Decide(db, Key(row), approve);
 	else
-		db.Run("review", {{"key", Key(row)}, {"approve", approve}});
+		db.Run("review", {{"key", Key(row)}, {"approve", approve},
+			{"version", table->item(row, 0)->data(Qt::UserRole + 8)}});
 	Refresh();
 }

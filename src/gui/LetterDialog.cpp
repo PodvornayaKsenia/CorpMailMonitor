@@ -36,6 +36,7 @@ void ListWindow::OpenLetter()
 		lines << "Решение принял — " + reviewer;
 	if (!letter.isEmpty())
 	{
+		lines << (letter["manual"].toBool() ? "Источник — ручная регистрация" : "Источник — импорт JSON");
 		lines << "" << letter["body"].toString();
 		for (const QJsonValue& name : letter["files"].toArray())
 			lines << "Вложение — " + name.toString();

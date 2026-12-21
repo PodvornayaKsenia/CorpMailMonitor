@@ -22,5 +22,16 @@ docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 \
  -f /docker-entrypoint-initdb.d/6_risk_keywords.sql
 docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/7_mail.sql
 docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/8_report_import.sql
+for script in 9_security 9a_letters 9b_reports 9c_backup; do
+ docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f "/docker-entrypoint-initdb.d/$script.sql"
+done
 docker compose build app
-docker compose run --rm --no-deps app
+if [ "${1:-}" = init ]; then
+ INSTALL_TOKEN=$(openssl rand -hex 32)
+ export INSTALL_TOKEN
+ { printf '%s\n' "$INSTALL_TOKEN"; cat setup_admin.sql; } |
+  docker compose exec -T db sh -c 'IFS= read -r INSTALL_TOKEN && export INSTALL_TOKEN && exec psql -X -U postgres -d corp -v ON_ERROR_STOP=1'
+ docker compose run --rm --no-deps -e INSTALL_TOKEN app
+else
+ docker compose run --rm --no-deps app
+fi

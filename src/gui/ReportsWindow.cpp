@@ -77,6 +77,7 @@ void ReportsWindow::OpenReport(const QString& key)
 		{"from", data.value(0).toString()},
 		{"to", data.value(1).toString()},
 		{"selection", data.value(2).toString()},
+		{"direction", data.value(8).toString()},
 		{"total", data.value(3).toInt()},
 		{"low", data.value(4).toInt()},
 		{"review", data.value(5).toInt()},
@@ -86,8 +87,8 @@ void ReportsWindow::OpenReport(const QString& key)
 	QString first = QDate::fromString(summary["from"].toString(), Qt::ISODate).toString("dd.MM.yyyy");
 	QString last = QDate::fromString(summary["to"].toString(), Qt::ISODate).toString("dd.MM.yyyy");
 	details->SetHeading("Отчёт за " + first + " — " + last);
-	totals->setText(QString("%1   ·   Всего писем %2   ·   Низкий риск %3   ·   Требуют проверки %4   ·   Высокий риск %5")
-		.arg(summary["selection"].toString())
+	totals->setText(QString("%1   ·   Всего писем %2   ·   Низкий риск %3   ·   Средний риск %4   ·   Высокий риск %5")
+		.arg(summary["direction"].toString() + " · " + summary["selection"].toString())
 		.arg(summary["total"].toInt())
 		.arg(summary["low"].toInt())
 		.arg(summary["review"].toInt())
@@ -100,7 +101,7 @@ void ReportsWindow::OpenReport(const QString& key)
 			+ ". Импорт JSON: файл содержит только сводку. Подлинность данных не подтверждена.");
 	else
 	{
-		message->setText("В JSON попадут период, отбор и количество писем по уровням риска. Адреса и темы останутся в программе.");
+		message->setText("В JSON попадут период, направление, отбор и количество писем по уровням риска. Адреса и темы останутся в программе.");
 		details->Load("reportRows", {{"key", key}});
 	}
 	pages->setCurrentIndex(1);
@@ -160,7 +161,7 @@ void ReportsWindow::ImportReport()
 void ReportsWindow::SaveReport()
 {
 	QDialog dialog(this);
-	dialog.setWindowTitle("Внешние получатели за период");
+	dialog.setWindowTitle("Формирование отчёта");
 	QFormLayout form(&dialog);
 	QDateEdit first, last;
 	for (QDateEdit* field : {&first, &last})
@@ -170,8 +171,21 @@ void ReportsWindow::SaveReport()
 		field->setCalendarPopup(true);
 		field->setDisplayFormat("dd.MM.yyyy");
 	}
-	QComboBox mode, orderBy;
-	mode.addItems({"Все внешние", "Требуют проверки", "Высокий риск"});
+	QComboBox direction, mode, orderBy;
+	direction.addItems({"Все направления", "Входящие", "Исходящие"});
+	QStringList filters = {"Все письма", "Средний риск", "Высокий риск", "Спам", "Карантин", "На проверке", "Отклонённые"};
+	connect(&direction, &QComboBox::currentIndexChanged, &dialog, [&](int index) {
+		mode.clear();
+		for (int i = 0; i < filters.size(); ++i)
+		{
+			if ((index == 2 && (i == 3 || i == 4)) || (index == 1 && i == 5))
+				continue;
+			mode.addItem(filters[i], i);
+		}
+	});
+	direction.setCurrentIndex(1);
+	direction.setCurrentIndex(0);
+	form.addRow("Направление", &direction);
 	orderBy.addItems({"По времени", "По убыванию риска"});
 	form.addRow("Отбор", &mode);
 	form.addRow("Порядок", &orderBy);
@@ -187,7 +201,8 @@ void ReportsWindow::SaveReport()
 			continue;
 		}
 		QSqlQuery result = ReportStore::Save(
-			db, first.date(), last.date(), mode.currentIndex(), orderBy.currentIndex() == 1
+			db, first.date(), last.date(), mode.currentData().toInt(), orderBy.currentIndex() == 1,
+			direction.currentText()
 		);
 		if (!result.next())
 			throw DatabaseError("Не удалось прочитать результат сохранения.");
@@ -231,14 +246,14 @@ void ReportsWindow::CompareReports()
 	if (choices.lastError().isValid())
 		throw DatabaseError("Не удалось прочитать список отчётов.");
 
-	QString filter = Cell(row, 6) + " · дней в периоде " + Cell(row, 5);
+	QString filter = Cell(row, 8) + " · " + Cell(row, 6) + " · дней в периоде " + Cell(row, 5);
 	if (second.count() == 0)
-		throw InputError(filter + ". Нет второго отчёта с таким же отбором, длительностью и правилами оценки риска.");
+		throw InputError(filter + ". Нет совместимого отчёта. Нужны одинаковые направление, отбор, число дней и единые правила проверки. Старые и смешанные оценки не сравниваются.");
 
 	form.addRow("Выбранный отчёт", new QLabel(Cell(row, 2) + " — " + Cell(row, 3)));
 	form.addRow("Отбор", new QLabel(filter));
 	form.addRow("Подходящие отчёты", &second);
-	form.addRow(new QLabel("Совпадают отбор, число дней и правила оценки риска."));
+	form.addRow(new QLabel("Совпадают направление, отбор, число дней и правила оценки риска."));
 	DialogButtons(form, dialog, "Сравнить");
 	if (dialog.exec() != QDialog::Accepted)
 		return;

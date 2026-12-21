@@ -70,6 +70,7 @@ void Database::CreateUser(const QString& name, const QString& email,
 	values.insert("login", name);
 	values.insert("email", email);
 	values.insert("job", job);
+	values.insert("token", qEnvironmentVariable("INSTALL_TOKEN", ""));
 	Run("createUser", values);
 }
 
@@ -99,6 +100,9 @@ void Database::Open(const QString& name, const QString& password)
 	if (!session.next())
 		throw InputError("Неверный логин или пароль. Возможно, вход отключён.");
 
+	int seconds = session.value(3).toInt();
+	if (seconds > 0)
+		throw InputError(QString("Слишком много попыток. Повторите вход через %1 с.").arg(seconds));
 	login = session.value(0).toString();
 	QString job = session.value(1).toString();
 	admin = job == "admin";

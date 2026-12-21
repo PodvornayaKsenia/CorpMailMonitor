@@ -139,7 +139,7 @@ void BackupDialog::Import(const QString& data, QString filePassword)
 		View(verified, qEnvironmentVariable("READER_PASSWORD"));
 		return;
 	}
-	if (!Confirm(this, "Заменить все рабочие данные, включая отчёты и журнал действий? Более новые записи останутся только в автоматически сохранённой копии.", "Заменить"))
+	if (!Confirm(this, "Заменить все рабочие данные, включая отчёты, журнал действий и сохранённые в копии правила? Более новые записи останутся только в автоматически сохранённой копии.", "Заменить"))
 		return;
 	QString path = folder+"/before-"+QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmss-zzz")+".cmb";
 	if (filePassword.isEmpty())

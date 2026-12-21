@@ -27,7 +27,7 @@ FROM mail.scores
 CROSS JOIN filter f
 WHERE strpos(lower(scores.subject), lower(f.phrase)) > 0
 	AND CASE CAST(:folder AS text)
-		WHEN 'in' THEN status = 'Входящие'
+		WHEN 'in' THEN status IN ('Входящие','Входящие с предупреждением')
 		WHEN 'spam' THEN status = 'Спам'
 		WHEN 'out' THEN message IS NULL OR message ->> 'direction' = 'out'
 		WHEN 'risk' THEN risk > 0

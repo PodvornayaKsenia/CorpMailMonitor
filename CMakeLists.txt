@@ -39,6 +39,7 @@ set(requests
 	settings
 	saveSettings
 	importMail
+	manual
 	review
 	firstRun
 	challenge

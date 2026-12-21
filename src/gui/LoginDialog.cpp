@@ -15,6 +15,10 @@ bool Login(Database& db)
 	try
 	{
 		first = db.FirstRun();
+		if (first && qEnvironmentVariableIsEmpty("INSTALL_TOKEN"))
+			throw InputError("Система не настроена. Выполните make init для создания администратора.");
+		if (!first && !qEnvironmentVariableIsEmpty("INSTALL_TOKEN"))
+			throw InputError("Администратор уже создан. Используйте make run.");
 	}
 	catch (const AppError& problem)
 	{
@@ -67,6 +71,7 @@ bool Login(Database& db)
 			{
 				db.CreateUser(name, name + "@example.com", "admin", password.text());
 				first = false;
+				qunsetenv("INSTALL_TOKEN");
 			}
 			if (db.temporary)
 				db.ChangePassword(password.text());

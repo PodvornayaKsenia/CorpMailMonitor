@@ -88,9 +88,9 @@ void ListWindow::Refresh()
 	if (page=="queue" || page=="journal")
 		headers = {"№","Отправитель","Получатель","Тема","Время (UTC)","Риск","Статус"};
 	else if (page=="reportRows")
-		headers = {"№","Отправитель","Получатель","Тема","Время (UTC)","Риск"};
+		headers = {"№","Отправитель","Получатель","Тема","Время (UTC)","Риск","Статус при создании"};
 	else if (page=="reports")
-		headers = {"№","Пользователь","С даты","По дату","Создан (UTC)","Дней","Отбор","Источник"};
+		headers = {"№","Пользователь","С даты","По дату","Создан (UTC)","Дней","Отбор","Источник","Направление"};
 	else if (page=="history")
 		headers = {"№","Время (UTC)","Кто изменил","Поле","Было","Стало"};
 	else if (page=="audit")
@@ -149,6 +149,7 @@ void ListWindow::Refresh()
 		{
 			number->setData(Qt::UserRole + 5, query.value(7));
 			number->setData(Qt::UserRole + 7, query.value(8));
+			number->setData(Qt::UserRole + 8, query.value(9));
 		}
 	}
 	if (query.lastError().isValid())
@@ -221,7 +222,7 @@ QString ListWindow::RiskLevel(int score)
 	if (score>=80)
 		return "Высокий";
 	if (score>=40)
-		return "Требует проверки";
+		return "Средний риск";
 	return "Низкий";
 }
 

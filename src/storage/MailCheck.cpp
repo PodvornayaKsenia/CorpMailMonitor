@@ -3,6 +3,7 @@
 #include "Validation.h"
 #include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -13,7 +14,7 @@ MailCheck::MailCheck(Database& database)
 {
 	QSqlQuery query = database.Run("settings");
 	if (!query.next())
-		throw DatabaseError("Правила доступны администратору.");
+		throw DatabaseError("Нет доступа к правилам проверки.");
 	revision = query.value(0).toInt();
 	settings = QJsonDocument::fromJson(query.value(1).toByteArray()).object();
 }
@@ -98,9 +99,9 @@ QJsonObject MailCheck::Check(QJsonObject letter, const QString& email) const
 	CheckFields(sender, subject);
 	CheckFields(recipient, subject);
 	bool incoming = recipient == email && !sender.endsWith("@example.com");
-	bool outgoing = sender == email && !recipient.endsWith("@example.com");
+	bool outgoing = sender == email;
 	if (!incoming && !outgoing)
-		throw InputError("Проверьте адрес сотрудника и внешний адрес.");
+		throw InputError("Проверьте адрес сотрудника и направление письма.");
 	if (letter["id"].toString().trimmed().isEmpty() || letter["id"].toString().size() > 80 ||
 		!letter["body"].isString() || !letter["attachments"].isArray() ||
 		!QDateTime::fromString(letter["sent"].toString(), Qt::ISODate).isValid() ||
@@ -161,7 +162,6 @@ QJsonObject MailCheck::Check(QJsonObject letter, const QString& email) const
 
 	int risk = 0;
 	QStringList reasons;
-	QString state = incoming ? "Входящие" : "Отправка разрешена";
 	if (!phrases.isEmpty())
 	{
 		risk += 20;
@@ -177,21 +177,17 @@ QJsonObject MailCheck::Check(QJsonObject letter, const QString& email) const
 	{
 		risk += 40;
 		reasons << "Нежелательный отправитель (+40)";
-		state = "Спам";
 	}
 	if (incoming && executable)
 	{
 		risk += 80;
 		reasons << "Расширение .exe (+80)";
-		state = "Карантин";
 	}
 	if (outgoing && !cards.isEmpty())
 	{
 		int points = cards.size() >= 10 ? 90 : 60;
 		risk += points;
 		reasons << QString("Возможные номера карт — %1 (+%2)").arg(cards.size()).arg(points);
-		if (cards.size() >= 10)
-			state = "На проверке";
 	}
 
 	links.removeDuplicates();
@@ -199,7 +195,7 @@ QJsonObject MailCheck::Check(QJsonObject letter, const QString& email) const
 		{"id", letter["id"].toString()}, {"sent", letter["sent"].toString()},
 		{"sender", sender}, {"recipient", recipient}, {"subject", parts["Тема"]},
 		{"body", parts["Текст"]}, {"files", QJsonArray::fromStringList(names)},
-		{"direction", incoming ? "in" : "out"}, {"status", state}, {"risk", risk},
+		{"direction", incoming ? "in" : "out"}, {"risk", risk},
 		{"reasons", reasons.join("\n")}, {"links", QJsonArray::fromStringList(links)},
 		{"trusted", QJsonArray::fromStringList(known)},
 		{"revision", revision}
@@ -209,9 +205,12 @@ QJsonObject MailCheck::Check(QJsonObject letter, const QString& email) const
 int MailCheck::Import(Database& database, const QString& file, const QString& login, const QString& email)
 {
 	QFile source(file);
-	if (!source.open(QIODevice::ReadOnly) || source.size() > 1024 * 1024)
+	if (!source.open(QIODevice::ReadOnly) || !QFileInfo(file).isFile() || QFileInfo(file).isSymLink() || source.size() > 1024 * 1024)
 		throw InputError("Выберите доступный JSON размером до 1 МБ.");
-	QJsonDocument data = QJsonDocument::fromJson(source.readAll());
+	QByteArray bytes = source.read(1024 * 1024 + 1);
+	if (bytes.size() > 1024 * 1024 || source.error() != QFileDevice::NoError)
+		throw InputError("Не удалось прочитать файл до 1 МБ.");
+	QJsonDocument data = QJsonDocument::fromJson(bytes);
 	QJsonArray letters = data.array();
 	if (letters.isEmpty() || letters.size() > 100)
 		throw InputError("В JSON нужен массив от 1 до 100 писем.");
