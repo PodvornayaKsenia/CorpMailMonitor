@@ -1,4 +1,4 @@
-#include "Window.h"
+#include "MainWindow.h"
 #include "LoginDialog.h"
 #include <QApplication>
 #include <QTranslator>
@@ -37,7 +37,7 @@ int main(int argc, char* argv[])
 	Database db;
 	while (Login(db))
 	{
-		Window window(db);
+		MainWindow window(db);
 		window.show();
 		int exitCode = app.exec();
 		if (!window.SwitchUserRequested())

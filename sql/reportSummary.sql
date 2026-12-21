@@ -15,7 +15,8 @@ SELECT
 	coalesce((r.imported_summary ->> 'review')::bigint, count(*) FILTER (WHERE s.risk BETWEEN 40 AND 79)),
 	coalesce((r.imported_summary ->> 'high')::bigint, count(*) FILTER (WHERE s.risk >= 80)),
 	r.imported_summary IS NOT NULL,
-	coalesce(r.direction, 'Внешние исходящие')
+	coalesce(r.direction, 'Внешние исходящие'),
+	coalesce((r.imported_summary ->> 'detailed')::boolean, false)
 FROM mail.visible_reports r
 LEFT JOIN mail.visible_report_rows s ON r.id = s.report_id
 WHERE r.id = :key

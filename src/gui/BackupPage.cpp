@@ -1,7 +1,7 @@
-#include "BackupDialog.h"
-#include "Preview.h"
+#include "BackupPage.h"
+#include "BackupPreview.h"
 #include "BackupCrypto.h"
-#include "DialogButtons.h"
+#include "UiControls.h"
 #include <QBoxLayout>
 #include <QComboBox>
 #include <QDateTime>
@@ -12,7 +12,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 
-BackupDialog::BackupDialog(Database& database, QWidget* parent)
+BackupPage::BackupPage(Database& database, QWidget* parent)
 	: QWidget(parent), service(database)
 {
 	folder = qEnvironmentVariable("BACKUP_DIR", QDir::homePath());
@@ -77,7 +77,7 @@ static QString FilePassword(QWidget* parent, bool creating)
 	return {};
 }
 
-void BackupDialog::Run(bool exporting)
+void BackupPage::Run(bool exporting)
 {
 	status->clear();
 	status->setStyleSheet("");
@@ -122,7 +122,7 @@ void BackupDialog::Run(bool exporting)
 	}
 }
 
-void BackupDialog::Import(const QString& data, QString filePassword)
+void BackupPage::Import(const QString& data, QString filePassword)
 {
 	QString verified = service.Verify(data);
 	QDialog dialog(this);
@@ -176,9 +176,9 @@ static QString CopyCellText(const QString& field, const QJsonValue& value)
 	return text;
 }
 
-void BackupDialog::View(const QString& data, const QString& password)
+void BackupPage::View(const QString& data, const QString& password)
 {
-	Preview preview;
+	BackupPreview preview;
 	QJsonObject copy = preview.Load(data, password);
 	QDialog dialog(this);
 	dialog.setWindowTitle("Тестовая копия · только чтение");

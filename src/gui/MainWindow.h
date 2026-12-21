@@ -7,10 +7,10 @@ class QButtonGroup;
 class QStackedWidget;
 class QVBoxLayout;
 
-class Window : public QWidget
+class MainWindow : public QWidget
 {
 	public:
-		explicit Window(Database& database);
+		explicit MainWindow(Database& database);
 		bool SwitchUserRequested() const;
 
 	private:

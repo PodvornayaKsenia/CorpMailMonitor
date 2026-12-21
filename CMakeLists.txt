@@ -7,67 +7,63 @@ find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 
 add_library(mailcore STATIC
 	src/storage/Auth.cpp
-	src/storage/MailCheck.cpp
+	src/analysis/MailAnalyzer.cpp
 	src/backup/BackupCrypto.cpp
 	src/backup/BackupService.cpp
-	src/backup/Preview.cpp
+	src/backup/BackupPreview.cpp
 	src/storage/MailEventStore.cpp
-	src/storage/RequestStore.cpp
 	src/storage/ReportStore.cpp
 	src/storage/Database.cpp
 	src/common/Validation.cpp
 )
-target_include_directories(mailcore PUBLIC src/backup src/common src/storage src/gui)
+target_include_directories(mailcore PUBLIC src/backup src/common src/storage src/gui src/analysis)
 target_link_libraries(mailcore PUBLIC Qt6::Sql OpenSSL::Crypto)
 
 set(gui
-	src/gui/Window.cpp
+	src/gui/MainWindow.cpp
 	src/gui/LetterDialog.cpp
 	src/gui/MailSettings.cpp
-	src/gui/ListWindow.cpp
+	src/gui/TablePage.cpp
 	src/gui/JournalPage.cpp
-	src/gui/ReportsWindow.cpp
-	src/gui/RequestsWindow.cpp
-	src/gui/FilterDialog.cpp
-	src/gui/BackupDialog.cpp
+	src/gui/ReportsPage.cpp
+	src/gui/ReviewPage.cpp
+	src/gui/JournalFilters.cpp
+	src/gui/BackupPage.cpp
 	src/gui/LoginDialog.cpp
 )
 add_executable(CorpMailMonitor src/gui/main.cpp ${gui})
 target_link_libraries(CorpMailMonitor PRIVATE mailcore Qt6::Widgets)
 
 set(requests
-	settings
+	mailSettings
 	saveSettings
 	importMail
-	manual
-	review
+	saveManualEvent
+	reviewMail
 	firstRun
 	challenge
 	createUser
 	changePassword
 	disableUser
-	history
-	summary
+	eventHistory
+	reportSummary
 	importReport
-	choices
+	compatibleReports
 	exportCopy
 	checkCopy
 	lockCopy
 	restoreCopy
-	session
+	signIn
 	journal
-	queue
+	reviewQueue
 	staff
 	audit
 	reports
 	reportRows
-	submit
-	decide
-	add
-	edit
-	remove
+	decideRequest
+	removeEvent
 	saveReport
-	compare
+	compareReports
 )
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sql")
 foreach(request IN LISTS requests)

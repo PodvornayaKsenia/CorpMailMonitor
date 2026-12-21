@@ -1,21 +1,25 @@
 #pragma once
-#include "ListWindow.h"
+#include "TablePage.h"
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QStackedLayout>
 
-class ReportsWindow : public ListWindow
+class ReportsPage : public TablePage
 {
 	public:
-		ReportsWindow(Database& database, QWidget* parent);
+		ReportsPage(Database& database, QWidget* parent);
 
 		void Reload();
 
 	private:
-		ListWindow* details;
+		TablePage* details;
 		QStackedLayout* pages;
 		QLabel* totals;
 		QLabel* message;
 		QJsonObject summary;
+		bool imported = false;
+		QString reportKey;
+		QJsonArray ReportRows() const;
 		void ExportReport();
 		void ImportReport();
 		void SaveReport();

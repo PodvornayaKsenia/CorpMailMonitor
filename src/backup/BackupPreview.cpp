@@ -1,10 +1,10 @@
-#include "Preview.h"
+#include "BackupPreview.h"
 #include "Errors.h"
 #include <QJsonDocument>
 #include <QSqlQuery>
 #include <QVariant>
 
-Preview::Preview()
+BackupPreview::BackupPreview()
 	: connection(QSqlDatabase::addDatabase("QPSQL","preview"))
 {
 	connection.setHostName(qEnvironmentVariable("PREVIEW_HOST","preview"));
@@ -13,14 +13,14 @@ Preview::Preview()
 	connection.setConnectOptions("connect_timeout=4");
 }
 
-Preview::~Preview()
+BackupPreview::~BackupPreview()
 {
 	connection.close();
 	connection = QSqlDatabase();
 	QSqlDatabase::removeDatabase("preview");
 }
 
-QJsonObject Preview::Load(const QString& data, const QString& password)
+QJsonObject BackupPreview::Load(const QString& data, const QString& password)
 {
 	if (!connection.open("reader",password))
 		throw DatabaseError("Проверьте пароль администратора ИБ и доступность тестовой базы.");

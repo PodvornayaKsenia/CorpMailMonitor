@@ -1,5 +1,5 @@
 #include "JournalPage.h"
-#include "MailCheck.h"
+#include "MailAnalyzer.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QPlainTextEdit>
@@ -24,7 +24,6 @@
 
 using namespace std;
 
-#include "DialogButtons.h"
 
 class SentTimeDelegate : public QStyledItemDelegate
 {
@@ -38,7 +37,7 @@ class SentTimeDelegate : public QStyledItemDelegate
 };
 
 JournalPage::JournalPage(Database& database, QWidget* parent)
-	: ListWindow(database,parent,"Почтовые события")
+	: TablePage(database,parent,"Почтовые события")
 {
 	table->setItemDelegateForColumn(4,new SentTimeDelegate(table));
 	QHBoxLayout* title = new QHBoxLayout;
@@ -253,7 +252,7 @@ void JournalPage::Entry(bool editing, QWidget* parent)
 
 		bool incoming = direction.currentIndex() == 1;
 		QString email = author.currentText();
-		MailCheck check(db);
+		MailAnalyzer check(db);
 		QJsonObject letter = {
 			{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
 			{"sender", incoming ? recipient.text() : email},
@@ -264,7 +263,7 @@ void JournalPage::Entry(bool editing, QWidget* parent)
 		QJsonObject checked = check.Check(letter, email);
 		checked["hasText"] = !content.isEmpty();
 		QString data = QString::fromUtf8(QJsonDocument(checked).toJson(QJsonDocument::Compact));
-		db.Run("manual", {{"person", author.currentData()}, {"data", data},
+		db.Run("saveManualEvent", {{"person", author.currentData()}, {"data", data},
 			{"key", editing ? args["key"] : QVariant(0)}, {"version", editing ? args["version"] : QVariant(0)}});
 		Search();
 		return;
@@ -333,13 +332,13 @@ void JournalPage::ShowHistory()
 	dialog.resize(940, 470);
 
 	QVBoxLayout box(&dialog);
-	ListWindow history(db, &dialog, "История изменений письма");
+	TablePage history(db, &dialog, "История изменений письма");
 	QLabel subjectLabel(Cell(row, 3));
 	subjectLabel.setTextFormat(Qt::PlainText);
 	subjectLabel.setWordWrap(true);
 	box.addWidget(&subjectLabel);
 	box.addWidget(&history);
 	box.addWidget(new QLabel("Здесь видны изменения, сделанные после установки обновления."));
-	history.Load("history", {{"key", Key(row)}});
+	history.Load("eventHistory", {{"key", Key(row)}});
 	dialog.exec();
 }

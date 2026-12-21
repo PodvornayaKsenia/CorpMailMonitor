@@ -1,11 +1,10 @@
-#include "RequestsWindow.h"
+#include "ReviewPage.h"
 #include "UiControls.h"
-#include "DialogButtons.h"
-#include "RequestStore.h"
+#include "MailEventStore.h"
 #include <QTableWidget>
 
-RequestsWindow::RequestsWindow(Database& database, QWidget* parent)
-	: ListWindow(database, parent, "На проверке")
+ReviewPage::ReviewPage(Database& database, QWidget* parent)
+	: TablePage(database, parent, "На проверке")
 {
 	QHBoxLayout* actions = new QHBoxLayout;
 	layout->insertLayout(1, actions);
@@ -18,12 +17,12 @@ RequestsWindow::RequestsWindow(Database& database, QWidget* parent)
 	});
 }
 
-void RequestsWindow::Reload()
+void ReviewPage::Reload()
 {
-	Load("queue");
+	Load("reviewQueue");
 }
 
-void RequestsWindow::Decide(bool approve)
+void ReviewPage::Decide(bool approve)
 {
 	int row = Selected();
 	QString action = approve ? "Одобрить" : "Отклонить";
@@ -31,9 +30,9 @@ void RequestsWindow::Decide(bool approve)
 		return;
 
 	if (table->item(row, 0)->data(Qt::UserRole + 7).toBool())
-		RequestStore::Decide(db, Key(row), approve);
+		MailEventStore::DecideRequest(db, Key(row), approve);
 	else
-		db.Run("review", {{"key", Key(row)}, {"approve", approve},
+		db.Run("reviewMail", {{"key", Key(row)}, {"approve", approve},
 			{"version", table->item(row, 0)->data(Qt::UserRole + 8)}});
 	Refresh();
 }

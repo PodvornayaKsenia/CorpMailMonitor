@@ -4,10 +4,10 @@
 
 class QLabel;
 
-class BackupDialog : public QWidget
+class BackupPage : public QWidget
 {
 	public:
-		BackupDialog(Database& database, QWidget* parent);
+		BackupPage(Database& database, QWidget* parent);
 
 	private:
 		BackupService service;

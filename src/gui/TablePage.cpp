@@ -1,6 +1,5 @@
-#include "ListWindow.h"
+#include "TablePage.h"
 #include "UiControls.h"
-#include "DialogButtons.h"
 #include <QLineEdit>
 #include <QComboBox>
 #include "MailEventStore.h"
@@ -9,7 +8,7 @@
 #include <QSqlError>
 #include <QTableWidget>
 
-ListWindow::ListWindow(Database& database, QWidget* parent, const QString& title)
+TablePage::TablePage(Database& database, QWidget* parent, const QString& title)
 	: QWidget(parent), db(database)
 {
 	layout = new QVBoxLayout(this);
@@ -42,7 +41,7 @@ ListWindow::ListWindow(Database& database, QWidget* parent, const QString& title
 	Button(footer,"Обновить",[this]() { Move(0); });
 }
 
-void ListWindow::Guard(const function<void()>& action)
+void TablePage::Guard(const function<void()>& action)
 {
 	try
 	{
@@ -55,12 +54,12 @@ void ListWindow::Guard(const function<void()>& action)
 	}
 }
 
-void ListWindow::SetHeading(const QString& title)
+void TablePage::SetHeading(const QString& title)
 {
 	heading->setText(title);
 }
 
-void ListWindow::Load(const QString& name, const QVariantMap& values)
+void TablePage::Load(const QString& name, const QVariantMap& values)
 {
 	page = name;
 	args = values;
@@ -68,13 +67,13 @@ void ListWindow::Load(const QString& name, const QVariantMap& values)
 	Move(0);
 }
 
-void ListWindow::Move(int step)
+void TablePage::Move(int step)
 {
 	offset = qMax(0,offset+step);
 	Guard([this]() { Refresh(); });
 }
 
-void ListWindow::Refresh()
+void TablePage::Refresh()
 {
 	table->clearSelection();
 	table->setRowCount(0);
@@ -85,13 +84,13 @@ void ListWindow::Refresh()
 	if (page!="staff")
 		args.insert("skip",offset);
 
-	if (page=="queue" || page=="journal")
+	if (page=="reviewQueue" || page=="journal")
 		headers = {"№","Отправитель","Получатель","Тема","Время (UTC)","Риск","Статус"};
 	else if (page=="reportRows")
 		headers = {"№","Отправитель","Получатель","Тема","Время (UTC)","Риск","Статус при создании"};
 	else if (page=="reports")
 		headers = {"№","Пользователь","С даты","По дату","Создан (UTC)","Дней","Отбор","Источник","Направление"};
-	else if (page=="history")
+	else if (page=="eventHistory")
 		headers = {"№","Время (UTC)","Кто изменил","Поле","Было","Стало"};
 	else if (page=="audit")
 		headers = {"№","Исполнитель","Действие","Время (UTC)"};
@@ -120,7 +119,7 @@ void ListWindow::Refresh()
 			QTableWidgetItem* item = new QTableWidgetItem(value);
 			item->setToolTip(value.toHtmlEscaped());
 			table->setItem(row,col,item);
-			if ((page=="journal" || page=="queue" || page=="reportRows") && col==5 && !value.isEmpty())
+			if ((page=="journal" || page=="reviewQueue" || page=="reportRows") && col==5 && !value.isEmpty())
 			{
 				int score = value.toInt();
 				item->setText({});
@@ -145,7 +144,7 @@ void ListWindow::Refresh()
 			number->setData(Qt::UserRole + 5, query.value(11));
 			number->setData(Qt::UserRole + 6, query.value(12));
 		}
-		if (page == "queue")
+		if (page == "reviewQueue")
 		{
 			number->setData(Qt::UserRole + 5, query.value(7));
 			number->setData(Qt::UserRole + 7, query.value(8));
@@ -163,7 +162,7 @@ void ListWindow::Refresh()
 	header->setSectionResizeMode(0,QHeaderView::Fixed);
 	table->setColumnWidth(0, page == "reports" ? qMax(42, table->columnWidth(0)) : 42);
 	int subject = headers.indexOf("Тема");
-	if (page=="history")
+	if (page=="eventHistory")
 	{
 		header->setSectionResizeMode(4,QHeaderView::Stretch);
 		header->setSectionResizeMode(5,QHeaderView::Stretch);
@@ -177,7 +176,7 @@ void ListWindow::Refresh()
 	else
 		header->setSectionResizeMode(headers.size()-1,QHeaderView::Stretch);
 
-	if (page=="journal" || page=="queue" || page=="reportRows")
+	if (page=="journal" || page=="reviewQueue" || page=="reportRows")
 	{
 		header->setSectionResizeMode(5,QHeaderView::Fixed);
 		table->setColumnWidth(5,76);
@@ -189,24 +188,24 @@ void ListWindow::Refresh()
 	next->setVisible(next->isEnabled());
 }
 
-int ListWindow::Selected() const
+int TablePage::Selected() const
 {
 	if (table->currentRow()<0 || table->selectedItems().isEmpty())
 		throw InputError("Выберите строку в таблице.");
 	return table->currentRow();
 }
 
-QString ListWindow::Cell(int row, int column) const
+QString TablePage::Cell(int row, int column) const
 {
 	return table->item(row,column)->text();
 }
 
-QString ListWindow::Key(int row) const
+QString TablePage::Key(int row) const
 {
 	return table->item(row,0)->data(Qt::UserRole+4).toString();
 }
 
-QString ListWindow::Description(int row) const
+QString TablePage::Description(int row) const
 {
 	QString subject = Cell(row,3);
 	if (subject.isEmpty())
@@ -215,7 +214,7 @@ QString ListWindow::Description(int row) const
 }
 
 
-QString ListWindow::RiskLevel(int score)
+QString TablePage::RiskLevel(int score)
 {
 	if (score == 0)
 		return "Нет признаков";
@@ -226,7 +225,7 @@ QString ListWindow::RiskLevel(int score)
 	return "Низкий";
 }
 
-QString ListWindow::RiskStyle(int score)
+QString TablePage::RiskStyle(int score)
 {
 	QString colors = "color:#165841; background:#dcf4e7;";
 	if (score>=80)
@@ -236,7 +235,7 @@ QString ListWindow::RiskStyle(int score)
 	return colors+" border-radius:5px; padding:2px 6px;";
 }
 
-void ListWindow::AddStaffActions()
+void TablePage::AddStaffActions()
 {
 	QHBoxLayout* actions = new QHBoxLayout;
 	layout->insertLayout(1, actions);

@@ -2,11 +2,11 @@
 #include <QSqlDatabase>
 #include <QJsonObject>
 
-class Preview
+class BackupPreview
 {
 	public:
-		Preview();
-		~Preview();
+		BackupPreview();
+		~BackupPreview();
 		QJsonObject Load(const QString& data, const QString& password);
 
 	private:

@@ -1,7 +1,7 @@
 #include <QRegularExpression>
 #include "JournalPage.h"
-#include "DialogButtons.h"
-#include "MailCheck.h"
+#include "UiControls.h"
+#include "MailAnalyzer.h"
 #include "Validation.h"
 #include <QComboBox>
 #include <QCoreApplication>
@@ -34,7 +34,7 @@ void JournalPage::Import(bool demo)
 		file = QFileDialog::getOpenFileName(this, "Выберите письма", "/backups", "JSON (*.json)");
 	if (file.isEmpty())
 		return;
-	MailCheck check(db);
+	MailAnalyzer check(db);
 	int count = check.Import(db, file, person.currentData().toString(), person.currentText());
 	folder->setCurrentIndex(0);
 	Reset();
@@ -43,7 +43,7 @@ void JournalPage::Import(bool demo)
 
 void JournalPage::Settings()
 {
-	MailCheck check(db);
+	MailAnalyzer check(db);
 	QDialog dialog(this);
 	dialog.setWindowTitle("Правила проверки писем");
 	dialog.resize(620, 420);

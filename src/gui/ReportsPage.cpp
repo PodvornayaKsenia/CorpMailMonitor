@@ -1,7 +1,6 @@
-#include "ReportsWindow.h"
+#include "ReportsPage.h"
 #include "ReportStore.h"
 #include "UiControls.h"
-#include "DialogButtons.h"
 #include <QComboBox>
 #include <QDateEdit>
 #include <QDir>
@@ -12,8 +11,10 @@
 #include <QSqlError>
 #include <QTableWidget>
 
-ReportsWindow::ReportsWindow(Database& database, QWidget* parent)
-	: ListWindow(database, parent, "Сохранённые отчёты")
+static const int reportLimit = 4 * 1024 * 1024;
+
+ReportsPage::ReportsPage(Database& database, QWidget* parent)
+	: TablePage(database, parent, "Сохранённые отчёты")
 {
 	QHBoxLayout* actions = new QHBoxLayout;
 	layout->insertLayout(1, actions);
@@ -46,30 +47,32 @@ ReportsWindow::ReportsWindow(Database& database, QWidget* parent)
 	});
 	buttons->addStretch();
 	Button(buttons, "Экспортировать JSON", [this]() {
-		ExportReport();
+		Guard([this]() { ExportReport(); });
 	})->setObjectName("primary");
 
 	totals = new QLabel;
 	totals->setWordWrap(true);
 	totals->setStyleSheet("background:#f0e9fa; color:#482977; padding:12px; border-radius:6px;");
+	totals->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	box->addWidget(totals);
 	message = new QLabel;
 	message->setTextFormat(Qt::PlainText);
 	message->setWordWrap(true);
+	message->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 	box->addWidget(message);
-	details = new ListWindow(db, report, "Содержимое отчёта");
+	details = new TablePage(db, report, "Содержимое отчёта");
 	box->addWidget(details, 1);
 }
 
-void ReportsWindow::Reload()
+void ReportsPage::Reload()
 {
 	pages->setCurrentIndex(0);
 	Load("reports");
 }
 
-void ReportsWindow::OpenReport(const QString& key)
+void ReportsPage::OpenReport(const QString& key)
 {
-	QSqlQuery data = db.Run("summary", {{"key", key}});
+	QSqlQuery data = db.Run("reportSummary", {{"key", key}});
 	if (!data.next())
 		throw InputError("Отчёт недоступен. Обнови список.");
 
@@ -94,25 +97,68 @@ void ReportsWindow::OpenReport(const QString& key)
 		.arg(summary["review"].toInt())
 		.arg(summary["high"].toInt()));
 	message->setStyleSheet("");
-	bool imported = data.value(7).toBool();
-	details->setVisible(!imported);
-	if (imported)
-		message->setText("Отчёт за " + first + " — " + last
-			+ ". Импорт JSON: файл содержит только сводку. Подлинность данных не подтверждена.");
+	imported = data.value(7).toBool();
+	reportKey = key;
+	bool hasRows = !imported || data.value(9).toBool();
+	details->setVisible(hasRows);
+	if (!hasRows)
+		message->setText("Сводка за " + first + " — " + last
+			+ ". В старом файле нет списка писем. Подлинность данных не подтверждена.");
 	else
 	{
-		message->setText("В JSON попадут период, направление, отбор и количество писем по уровням риска. Адреса и темы останутся в программе.");
+		if (imported)
+			message->setText("Отчёт загружен из JSON. Подлинность данных не подтверждена.");
+		else
+			message->setText("В JSON сохраняются строки отчёта без текста писем и вложений.");
 		details->Load("reportRows", {{"key", key}});
 	}
 	pages->setCurrentIndex(1);
 }
 
-void ReportsWindow::ExportReport()
+QJsonArray ReportsPage::ReportRows() const
 {
+	QJsonArray rows;
+	int total = summary["total"].toInt();
+	if (total > 10000)
+		throw InputError("В отчёте больше 10 000 писем. Выберите меньший период.");
+
+	// Таблица показывает по 100 строк. Выгружаем все страницы по порядку.
+	while (rows.size() < total)
+	{
+		int offset = rows.size();
+		QSqlQuery data = db.Run("reportRows", {{"key", reportKey}, {"skip", offset}});
+		while (rows.size() - offset < 100 && data.next())
+		{
+			QJsonObject row;
+			row["sender"] = data.value(1).toString();
+			row["recipient"] = data.value(2).toString();
+			row["subject"] = data.value(3).toString();
+			row["sent"] = data.value(7).toString();
+			row["risk"] = data.value(5).toInt();
+			row["state"] = data.value(6).toString();
+			rows.append(row);
+		}
+		if (data.lastError().isValid() || rows.size() == offset || rows.size() > total)
+			throw InputError("Не удалось получить все строки. Откройте отчёт заново.");
+	}
+	return rows;
+}
+
+void ReportsPage::ExportReport()
+{
+	QJsonObject report = summary;
+	if (!details->isHidden())
+	{
+	report["rows"] = ReportRows();
+	}
+
+	QByteArray bytes = QJsonDocument(report).toJson(QJsonDocument::Compact);
+	if (bytes.size() > reportLimit)
+		throw InputError("Размер отчёта превышает 4 МиБ. Выберите меньший период.");
+
 	QString folder = qEnvironmentVariable("BACKUP_DIR", QDir::homePath());
 	QString stamp = QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmss-zzz");
 	QString path = folder + "/report-" + stamp + ".json";
-	QByteArray bytes = QJsonDocument(summary).toJson();
 	QSaveFile file(path);
 
 	if (QFileInfo::exists(path) || !file.open(QIODevice::WriteOnly)
@@ -120,16 +166,16 @@ void ReportsWindow::ExportReport()
 		|| file.write(bytes) != bytes.size() || !file.commit())
 	{
 		message->setStyleSheet("color:#b42336");
-		message->setText("Не удалось сохранить сводку. Проверь доступ к папке.");
+		message->setText("Не удалось сохранить файл. Проверь доступ к папке.");
 		return;
 	}
 
 	message->setStyleSheet("color:#165841");
-	message->setText("Сводка сохранена в " + path
-		+ (details->isHidden() ? ". Источник: импорт JSON, подлинность не подтверждена." : ""));
+	message->setText("Файл сохранён в " + path
+		+ (imported ? ". Источник: импорт JSON, подлинность не подтверждена." : ""));
 }
 
-void ReportsWindow::ImportReport()
+void ReportsPage::ImportReport()
 {
 	QString folder = qEnvironmentVariable("BACKUP_DIR", QDir::homePath());
 	QString path = QFileDialog::getOpenFileName(this, "Импорт отчёта", folder, "Отчёты JSON (*.json)");
@@ -140,9 +186,9 @@ void ReportsWindow::ImportReport()
 	if (!file.open(QIODevice::ReadOnly))
 		throw InputError("Не удалось открыть файл отчёта.");
 
-	QByteArray bytes = file.read(65537);
-	if (file.error() != QFileDevice::NoError || bytes.size() > 65536)
-		throw InputError("Не удалось прочитать файл. Размер отчёта должен быть не более 64 КиБ.");
+	QByteArray bytes = file.read(reportLimit + 1);
+	if (file.error() != QFileDevice::NoError || bytes.size() > reportLimit)
+		throw InputError("Не удалось прочитать файл. Размер отчёта должен быть не более 4 МиБ.");
 
 	QJsonParseError error;
 	QJsonDocument document = QJsonDocument::fromJson(bytes, &error);
@@ -158,7 +204,7 @@ void ReportsWindow::ImportReport()
 	OpenReport(key);
 }
 
-void ReportsWindow::SaveReport()
+void ReportsPage::SaveReport()
 {
 	QDialog dialog(this);
 	dialog.setWindowTitle("Формирование отчёта");
@@ -225,17 +271,17 @@ static QString Difference(int count)
 	return QString::number(count);
 }
 
-void ReportsWindow::CompareReports()
+void ReportsPage::CompareReports()
 {
 	int row = Selected();
 	if (Cell(row, 7) == "Импорт JSON")
-		throw InputError("Импортированные сводки нельзя сравнивать: версия правил оценки риска неизвестна.");
+		throw InputError("Импортированные отчёты нельзя сравнивать: версия правил оценки риска неизвестна.");
 	QString first = Key(row);
 	QDialog dialog(this);
 	dialog.setWindowTitle("Сравнение отчётов");
 	QFormLayout form(&dialog);
 	QComboBox second;
-	QSqlQuery choices = db.Run("choices", {{"key", first}});
+	QSqlQuery choices = db.Run("compatibleReports", {{"key", first}});
 	while (choices.next())
 	{
 		QString text = choices.value(1).toString() + " — " + choices.value(2).toString();

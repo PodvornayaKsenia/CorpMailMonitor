@@ -1,6 +1,5 @@
-#include "ListWindow.h"
+#include "TablePage.h"
 #include "UiControls.h"
-#include "DialogButtons.h"
 #include <QTableWidget>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -9,13 +8,13 @@
 #include <QListWidget>
 #include <QUrl>
 
-QJsonObject ListWindow::Letter(int row) const
+QJsonObject TablePage::Letter(int row) const
 {
 	QByteArray data = table->item(row, 0)->data(Qt::UserRole + 5).toByteArray();
 	return QJsonDocument::fromJson(data).object();
 }
 
-void ListWindow::OpenLetter()
+void TablePage::OpenLetter()
 {
 	int row = Selected();
 	QJsonObject letter = Letter(row);

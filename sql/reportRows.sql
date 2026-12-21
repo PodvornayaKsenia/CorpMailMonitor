@@ -5,7 +5,8 @@ SELECT
 	subject,
 	to_char(sent AT TIME ZONE 'UTC', 'DD.MM.YYYY HH24:MI'),
 	risk,
-	coalesce(state, 'Не зафиксирован')
+	coalesce(state, 'Не зафиксирован'),
+	to_char(sent AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
 FROM mail.visible_report_rows
 JOIN mail.visible_reports reports ON reports.id = report_id
 WHERE report_id = :key

@@ -8,10 +8,10 @@ class QTableWidget;
 class QLabel;
 class QPushButton;
 
-class ListWindow : public QWidget
+class TablePage : public QWidget
 {
 	public:
-		ListWindow(Database& database, QWidget* parent, const QString& title);
+		TablePage(Database& database, QWidget* parent, const QString& title);
 		void SetHeading(const QString& title);
 		void AddStaffActions();
 		void Load(const QString& name, const QVariantMap& values = {});

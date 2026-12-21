@@ -1,4 +1,4 @@
-#include "MailCheck.h"
+#include "MailAnalyzer.h"
 #include "Database.h"
 #include "Validation.h"
 #include <QDateTime>
@@ -10,16 +10,16 @@
 #include <QSet>
 #include <QUrl>
 
-MailCheck::MailCheck(Database& database)
+MailAnalyzer::MailAnalyzer(Database& database)
 {
-	QSqlQuery query = database.Run("settings");
+	QSqlQuery query = database.Run("mailSettings");
 	if (!query.next())
 		throw DatabaseError("Нет доступа к правилам проверки.");
 	revision = query.value(0).toInt();
 	settings = QJsonDocument::fromJson(query.value(1).toByteArray()).object();
 }
 
-void MailCheck::Save(Database& database)
+void MailAnalyzer::Save(Database& database)
 {
 	QString data = QString::fromUtf8(QJsonDocument(settings).toJson(QJsonDocument::Compact));
 	database.Run("saveSettings", {{"revision", revision}, {"settings", data}});
@@ -90,7 +90,7 @@ static void FindCards(QString& text, QSet<QString>& cards)
 	text = masked + text.mid(start);
 }
 
-QJsonObject MailCheck::Check(QJsonObject letter, const QString& email) const
+QJsonObject MailAnalyzer::Check(QJsonObject letter, const QString& email) const
 {
 	QString sender = letter["sender"].toString().toLower();
 	QString recipient = letter["recipient"].toString().toLower();
@@ -202,7 +202,7 @@ QJsonObject MailCheck::Check(QJsonObject letter, const QString& email) const
 	};
 }
 
-int MailCheck::Import(Database& database, const QString& file, const QString& login, const QString& email)
+int MailAnalyzer::Import(Database& database, const QString& file, const QString& login, const QString& email)
 {
 	QFile source(file);
 	if (!source.open(QIODevice::ReadOnly) || !QFileInfo(file).isFile() || QFileInfo(file).isSymLink() || source.size() > 1024 * 1024)

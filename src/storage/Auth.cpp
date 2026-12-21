@@ -96,7 +96,7 @@ void Database::Open(const QString& name, const QString& password)
 		throw DatabaseError("Не удалось проверить пароль.");
 
 	QByteArray proof(reinterpret_cast<const char*>(answer), sizeof(answer));
-	QSqlQuery session = Run("session", {{"answer", QString::fromLatin1(proof.toHex())}});
+	QSqlQuery session = Run("signIn", {{"answer", QString::fromLatin1(proof.toHex())}});
 	if (!session.next())
 		throw InputError("Неверный логин или пароль. Возможно, вход отключён.");
 

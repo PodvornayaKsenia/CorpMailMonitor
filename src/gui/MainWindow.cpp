@@ -1,14 +1,14 @@
-#include "Window.h"
+#include "MainWindow.h"
 #include "UiControls.h"
 #include "JournalPage.h"
-#include "RequestsWindow.h"
-#include "ReportsWindow.h"
-#include "BackupDialog.h"
+#include "ReviewPage.h"
+#include "ReportsPage.h"
+#include "BackupPage.h"
 #include <QButtonGroup>
 #include <QLabel>
 #include <QStackedWidget>
 
-Window::Window(Database& database)
+MainWindow::MainWindow(Database& database)
 {
 	setWindowTitle("CorpMail Monitor — "+database.login);
 	resize(1220,690);
@@ -39,22 +39,22 @@ Window::Window(Database& database)
 
 	if (database.security)
 	{
-		RequestsWindow* requests = new RequestsWindow(database, pages);
+		ReviewPage* requests = new ReviewPage(database, pages);
 		AddPage("На проверке", requests, [requests]() { requests->Reload(); });
 
-		ReportsWindow* reports = new ReportsWindow(database,pages);
+		ReportsPage* reports = new ReportsPage(database,pages);
 		AddPage("Отчёты",reports,[reports]() { reports->Reload(); });
 
-		ListWindow* audit = new ListWindow(database,pages,"Журнал действий");
+		TablePage* audit = new TablePage(database,pages,"Журнал действий");
 		AddPage("Журнал действий",audit,[audit]() { audit->Load("audit"); });
 
-		ListWindow* staff = new ListWindow(database,pages,"Сотрудники");
+		TablePage* staff = new TablePage(database,pages,"Сотрудники");
 		if (database.admin)
 			staff->AddStaffActions();
 		AddPage("Сотрудники",staff,[staff]() { staff->Load("staff"); });
 
 		if (database.admin)
-			AddPage("Резервные копии",new BackupDialog(database,pages));
+			AddPage("Резервные копии",new BackupPage(database,pages));
 	}
 
 	menu->addStretch();
@@ -69,7 +69,7 @@ Window::Window(Database& database)
 	sections->button(0)->click();
 }
 
-void Window::AddPage(const QString& title, QWidget* page, const function<void()>& reload)
+void MainWindow::AddPage(const QString& title, QWidget* page, const function<void()>& reload)
 {
 	int index = pages->addWidget(page);
 	QPushButton* button = Button(menu,title,[this,index,reload]() {
@@ -82,7 +82,7 @@ void Window::AddPage(const QString& title, QWidget* page, const function<void()>
 	sections->addButton(button,index);
 }
 
-bool Window::SwitchUserRequested() const
+bool MainWindow::SwitchUserRequested() const
 {
 	return switchUser;
 }

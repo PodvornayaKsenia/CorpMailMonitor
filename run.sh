@@ -19,10 +19,10 @@ mkdir -p backups
 chmod 700 backups
 docker compose up -d --wait db preview
 docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 \
- -f /docker-entrypoint-initdb.d/6_risk_keywords.sql
-docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/7_mail.sql
-docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/8_report_import.sql
-for script in 9_security 9a_letters 9b_reports 9c_backup; do
+ -f /docker-entrypoint-initdb.d/06_risk_keywords.sql
+docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/07_mail_processing.sql
+docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/08_summary_import.sql
+for script in 09_login_security 10_mail_review 11_reports 12_backup_settings; do
  docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f "/docker-entrypoint-initdb.d/$script.sql"
 done
 docker compose build app

@@ -7,5 +7,5 @@ QSqlQuery ReportStore::Save(Database& db, const QDate& first, const QDate& last,
 
 QSqlQuery ReportStore::Compare(Database& db, const QString& first, const QString& second)
 {
-	return db.Run("compare",{{"first",first},{"second",second}});
+	return db.Run("compareReports",{{"first",first},{"second",second}});
 }

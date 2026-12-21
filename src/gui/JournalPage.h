@@ -1,12 +1,12 @@
 #pragma once
-#include "ListWindow.h"
+#include "TablePage.h"
 
 class QCheckBox;
 class QComboBox;
 class QDateEdit;
 class QLineEdit;
 
-class JournalPage : public ListWindow
+class JournalPage : public TablePage
 {
 	public:
 		JournalPage(Database& database, QWidget* parent);

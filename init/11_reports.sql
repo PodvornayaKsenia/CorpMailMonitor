@@ -71,6 +71,13 @@ DECLARE
 	mode integer;
 	field text;
 	amount numeric;
+	item jsonb;
+	row_number integer := 0;
+	low_count integer := 0;
+	high_count integer := 0;
+	points integer;
+	status_text text;
+	sent_time timestamptz;
 	area text := coalesce(data->>'direction','Внешние исходящие');
 	result bigint;
 BEGIN
@@ -137,7 +144,7 @@ BEGIN
 		RAISE EXCEPTION 'Inconsistent report counts' USING ERRCODE = 'P0007';
 	END IF;
 
-	-- Внешняя сводка не содержит строк писем и версии правил.
+	-- Импортированные отчёты исключаем из сравнения.
 	INSERT INTO reports (author, start_day, end_day, selection, rule_version, direction, imported_summary)
 	VALUES (actor(), first_day, last_day, mode, 0, area, jsonb_build_object(
 		'total', (data ->> 'total')::integer,
@@ -147,9 +154,73 @@ BEGIN
 	))
 	RETURNING id INTO result;
 
+	-- Старые файлы содержат только сводку.
+	IF data ? 'rows' THEN
+		IF jsonb_typeof(data -> 'rows') <> 'array' THEN
+			RAISE EXCEPTION 'Неверный список писем' USING ERRCODE = 'P0007';
+		END IF;
+		amount := jsonb_array_length(data -> 'rows');
+		IF amount <> (data ->> 'total')::integer OR amount > 10000 THEN
+			RAISE EXCEPTION 'Неверное количество писем' USING ERRCODE = 'P0007';
+		END IF;
+
+		-- Номера строк действуют только внутри отчёта. В журнал ничего не добавляем.
+		FOR item IN SELECT value FROM jsonb_array_elements(data -> 'rows')
+		LOOP
+			IF jsonb_typeof(item) <> 'object'
+				OR NOT (item ?& ARRAY['sender','recipient','subject','sent','risk','state'])
+				OR jsonb_typeof(item -> 'sender') <> 'string'
+				OR jsonb_typeof(item -> 'recipient') <> 'string'
+				OR jsonb_typeof(item -> 'subject') <> 'string'
+				OR jsonb_typeof(item -> 'sent') <> 'string'
+				OR jsonb_typeof(item -> 'risk') <> 'number'
+				OR jsonb_typeof(item -> 'state') <> 'string'
+				OR item ->> 'sent' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$'
+				OR item ->> 'risk' !~ '^[0-9]{1,4}$'
+			THEN
+				RAISE EXCEPTION 'Неверная строка отчёта' USING ERRCODE = 'P0007';
+			END IF;
+
+			points := (item ->> 'risk')::integer;
+			status_text := item ->> 'state';
+			sent_time := (item ->> 'sent')::timestamptz;
+			IF (sent_time AT TIME ZONE 'UTC')::date NOT BETWEEN first_day AND last_day
+				OR points > 1000
+				OR status_text NOT IN ('Входящие','Спам','Карантин','Входящие с предупреждением',
+					'Отправка разрешена','Отклонено','На проверке','Не зафиксирован')
+				OR (mode = 3 AND status_text <> 'Спам')
+				OR (mode = 4 AND status_text <> 'Карантин')
+				OR (mode = 5 AND status_text <> 'На проверке')
+				OR (mode = 6 AND status_text <> 'Отклонено')
+			THEN
+				RAISE EXCEPTION 'Строка не соответствует отчёту' USING ERRCODE = 'P0007';
+			END IF;
+
+			IF points < 40 THEN
+				low_count := low_count + 1;
+			ELSIF points >= 80 THEN
+				high_count := high_count + 1;
+			END IF;
+
+			row_number := row_number + 1;
+			INSERT INTO report_rows(report_id,event_id,sender,recipient,subject,sent,risk,state)
+			VALUES(result, row_number - amount - 1, (item ->> 'sender')::mail.address,
+				(item ->> 'recipient')::mail.address, (item ->> 'subject')::mail.title,
+				sent_time, points, status_text);
+		END LOOP;
+
+		IF low_count <> (data ->> 'low')::integer OR high_count <> (data ->> 'high')::integer THEN
+			RAISE EXCEPTION 'Итоги не совпадают со строками' USING ERRCODE = 'P0007';
+		END IF;
+		UPDATE reports SET imported_summary = imported_summary || '{"detailed":true}'::jsonb
+		WHERE id = result;
+	END IF;
+
 	INSERT INTO audit (actor, action, object_id)
 	VALUES (actor(), 'Импортирован отчёт JSON', result);
 	RETURN result;
+EXCEPTION WHEN data_exception OR check_violation THEN
+	RAISE EXCEPTION 'Неверные данные отчёта' USING ERRCODE = 'P0007';
 END;
 $$;
 
