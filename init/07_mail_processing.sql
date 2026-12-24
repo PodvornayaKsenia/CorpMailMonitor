@@ -4,7 +4,6 @@ SELECT pg_advisory_xact_lock(761420);
 SELECT to_regclass('mail.mail_settings') IS NULL AS needed \gset
 \if :needed
 
--- Для прежних событий поле message остаётся пустым.
 ALTER TABLE events
 	ADD message jsonb,
 	ADD status text,
@@ -142,7 +141,6 @@ BEGIN
 END;
 $$;
 
--- Решение принимается по той версии письма, которую проверили при импорте.
 CREATE FUNCTION protect_letter()
 RETURNS trigger LANGUAGE plpgsql
 AS $$

@@ -1,4 +1,3 @@
--- Учебные данные для двух недель. Запускается владельцем базы.
 BEGIN;
 
 SET LOCAL lock_timeout = '3s';
@@ -19,13 +18,11 @@ BEGIN
 END;
 $$;
 
--- Записываем учебную правку от имени администратора установки.
 INSERT INTO mail.sessions (pid, started, login, expires)
 SELECT pid, backend_start, login, now() + interval '1 minute'
 FROM pg_stat_activity CROSS JOIN mail.passwords
 WHERE pid = pg_backend_pid() AND kind = 'admin';
 
--- Учебные отправители существуют только в адресной книге.
 INSERT INTO mail.accounts (login, sender)
 VALUES
 	('demo_anna', 'demo_anna@example.com'),

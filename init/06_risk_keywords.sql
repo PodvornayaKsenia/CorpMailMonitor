@@ -50,7 +50,6 @@ CROSS JOIN LATERAL (
 	SELECT mail.has_risk_keyword(j.subject) AS keyword
 ) k;
 
--- Ранее сохранённые отчёты остаются снимками правил, действовавших при создании.
 CREATE OR REPLACE FUNCTION save_report(
 	first_day date,
 	last_day date,

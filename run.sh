@@ -26,7 +26,8 @@ for script in 09_login_security 10_mail_review 11_reports 12_backup_settings; do
  docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -f "/docker-entrypoint-initdb.d/$script.sql"
 done
 docker compose build app
-if [ "${1:-}" = init ]; then
+first=$(docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 -At -f - < sql/firstRun.sql)
+if [ "$first" = t ]; then
  INSTALL_TOKEN=$(openssl rand -hex 32)
  export INSTALL_TOKEN
  { printf '%s\n' "$INSTALL_TOKEN"; cat setup_admin.sql; } |

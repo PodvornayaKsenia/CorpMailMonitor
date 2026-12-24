@@ -4,7 +4,6 @@ SELECT pg_advisory_xact_lock(761420);
 CREATE OR REPLACE VIEW settings_view WITH (security_barrier = true) AS
 SELECT revision, settings FROM mail_settings WHERE access_level() IN ('security','admin');
 
--- Сохраняем набор правил, по которому проверялось письмо.
 CREATE OR REPLACE FUNCTION checked_letter(letter jsonb, owner_email text, manual boolean)
 RETURNS jsonb LANGUAGE plpgsql
 SET search_path = pg_catalog, mail, pg_temp

@@ -44,7 +44,6 @@ BEGIN
 			OR (mode = 4 AND status = 'Карантин') OR (mode = 5 AND status = 'На проверке')
 			OR (mode = 6 AND status = 'Отклонено'));
 
-	-- Для сравнения нужна одна известная редакция правил за весь период.
 	SELECT CASE WHEN count(*) = 0 THEN
 		(SELECT encode(public.digest(settings::text,'sha256'),'hex') FROM mail_settings WHERE id = 1)
 		WHEN count(*) = count(message->>'policy') AND count(DISTINCT message->>'policy') = 1
@@ -144,7 +143,6 @@ BEGIN
 		RAISE EXCEPTION 'Inconsistent report counts' USING ERRCODE = 'P0007';
 	END IF;
 
-	-- Импортированные отчёты исключаем из сравнения.
 	INSERT INTO reports (author, start_day, end_day, selection, rule_version, direction, imported_summary)
 	VALUES (actor(), first_day, last_day, mode, 0, area, jsonb_build_object(
 		'total', (data ->> 'total')::integer,
@@ -154,7 +152,6 @@ BEGIN
 	))
 	RETURNING id INTO result;
 
-	-- Старые файлы содержат только сводку.
 	IF data ? 'rows' THEN
 		IF jsonb_typeof(data -> 'rows') <> 'array' THEN
 			RAISE EXCEPTION 'Неверный список писем' USING ERRCODE = 'P0007';
@@ -164,7 +161,6 @@ BEGIN
 			RAISE EXCEPTION 'Неверное количество писем' USING ERRCODE = 'P0007';
 		END IF;
 
-		-- Номера строк действуют только внутри отчёта. В журнал ничего не добавляем.
 		FOR item IN SELECT value FROM jsonb_array_elements(data -> 'rows')
 		LOOP
 			IF jsonb_typeof(item) <> 'object'

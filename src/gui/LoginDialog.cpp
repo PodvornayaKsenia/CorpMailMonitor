@@ -2,6 +2,8 @@
 #include <QCheckBox>
 #include <QMessageBox>
 #include <QDialog>
+#include <QTimer>
+#include <QDeadlineTimer>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -57,6 +59,29 @@ bool Login(Database& db)
 	});
 	form.addRow(&message);
 	form.addRow(&buttons);
+	QTimer timer;
+	QDeadlineTimer deadline;
+	QString blockedLogin;
+	QPushButton* submit = buttons.button(QDialogButtonBox::Ok);
+	auto UpdateTimer = [&]() {
+		int seconds = int((deadline.remainingTime() + 999) / 1000);
+		bool blocked = seconds > 0 && login.text().trimmed() == blockedLogin;
+		submit->setEnabled(!blocked);
+		if (blocked)
+			message.setText(QString("Повторите вход через %1 с.").arg(seconds));
+		else if (login.text().trimmed() == blockedLogin)
+			message.clear();
+		if (seconds == 0)
+			timer.stop();
+	};
+	QObject::connect(&timer, &QTimer::timeout, &dialog, UpdateTimer);
+	QObject::connect(&login, &QLineEdit::textChanged, &dialog, [&]() {
+		if (timer.isActive())
+		{
+			message.clear();
+			UpdateTimer();
+		}
+	});
 	QObject::connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
 	QObject::connect(&buttons,&QDialogButtonBox::accepted,&dialog,[&]() {
 		try
@@ -76,7 +101,20 @@ bool Login(Database& db)
 			if (db.temporary)
 				db.ChangePassword(password.text());
 			else
-				db.Open(name, password.text());
+			{
+				int seconds = db.Open(name, password.text());
+				if (seconds > 0)
+				{
+					password.clear();
+					show.setChecked(false);
+					blockedLogin = name;
+					deadline.setRemainingTime(seconds * 1000);
+					timer.start(250);
+					UpdateTimer();
+					return;
+				}
+				timer.stop();
+			}
 
 			if (db.temporary)
 			{

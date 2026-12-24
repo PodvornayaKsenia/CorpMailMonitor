@@ -72,7 +72,6 @@ BEGIN
 		RAISE EXCEPTION 'Inconsistent report counts' USING ERRCODE = 'P0007';
 	END IF;
 
-	-- Внешняя сводка не содержит строк писем и версии правил.
 	INSERT INTO reports (author, start_day, end_day, selection, rule_version, imported_summary)
 	VALUES (actor(), first_day, last_day, mode, 0, jsonb_build_object(
 		'total', (data ->> 'total')::integer,

@@ -122,7 +122,6 @@ QJsonArray ReportsPage::ReportRows() const
 	if (total > 10000)
 		throw InputError("В отчёте больше 10 000 писем. Выберите меньший период.");
 
-	// Таблица показывает по 100 строк. Выгружаем все страницы по порядку.
 	while (rows.size() < total)
 	{
 		int offset = rows.size();
@@ -148,20 +147,28 @@ void ReportsPage::ExportReport()
 {
 	QJsonObject report = summary;
 	if (!details->isHidden())
-	{
-	report["rows"] = ReportRows();
-	}
+		report["rows"] = ReportRows();
 
 	QByteArray bytes = QJsonDocument(report).toJson(QJsonDocument::Compact);
 	if (bytes.size() > reportLimit)
 		throw InputError("Размер отчёта превышает 4 МиБ. Выберите меньший период.");
 
 	QString folder = qEnvironmentVariable("BACKUP_DIR", QDir::homePath());
-	QString stamp = QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmss-zzz");
-	QString path = folder + "/report-" + stamp + ".json";
+	QString name = "report-" + summary["from"].toString() + "-" + summary["to"].toString() + ".json";
+	QString path = QFileDialog::getSaveFileName(this, "Сохранить отчёт", folder + "/" + name,
+		"Отчёты JSON (*.json)", nullptr, QFileDialog::DontConfirmOverwrite | QFileDialog::DontUseNativeDialog);
+	if (path.isEmpty())
+		return;
+	if (!path.endsWith(".json", Qt::CaseInsensitive))
+		path += ".json";
+	if (QFileInfo(path).dir().canonicalPath() != QDir(folder).canonicalPath())
+		throw InputError("Сохраните отчёт в папке " + folder);
+	if (QFileInfo::exists(path) || QFileInfo(path).isSymLink())
+		throw InputError("Файл с таким именем уже существует. Выберите другое имя.");
+
 	QSaveFile file(path);
 
-	if (QFileInfo::exists(path) || !file.open(QIODevice::WriteOnly)
+	if (!file.open(QIODevice::WriteOnly)
 		|| !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
 		|| file.write(bytes) != bytes.size() || !file.commit())
 	{

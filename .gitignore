@@ -9,7 +9,6 @@ backups/
 *.json
 *.cmb
 
-/CorpMailMonitor-v4-update.zip
 
 !demo_mail.json
 

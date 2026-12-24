@@ -178,7 +178,6 @@ BEGIN
 	SELECT *
 	FROM jsonb_populate_recordset(NULL::audit, data -> 'audit');
 
-	-- Не используем заново номера удалённых записей.
 	PERFORM setval(
 		'requests_id_seq',
 		greatest(

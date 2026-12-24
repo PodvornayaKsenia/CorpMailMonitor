@@ -27,7 +27,6 @@ void MailAnalyzer::Save(Database& database)
 
 static QString Normalize(QString text)
 {
-	// Заменяем только целые словоформы из словаря.
 	static const QMap<QString, QString> forms = {
 		{"пароль", "парол(ь|я|ю|ем|е|и|ей|ям|ями|ях)"},
 		{"список", "спис(ок|ка|ку|ком|ке|ки|ков|кам|ками|ках)"},

@@ -217,54 +217,54 @@ void JournalPage::Entry(bool editing, QWidget* parent)
 		try
 		{
 			CheckFields(recipient.text(), subject.text());
+			QTime minute(time.time().hour(),time.time().minute());
+			if (editing && day.date()==originalDay && minute==originalMinute)
+				args.insert("sent",originalTimestamp);
+			else
+				args.insert("sent",QDateTime(day.date(),minute,QTimeZone::utc()).toString("yyyy-MM-dd'T'HH:mm:ss'Z'"));
+			if (editing && !Confirm(this,"Изменить событие?\n"+Description(row),"Изменить"))
+				continue;
+			QString fileName = attachment.text().trimmed();
+			QString content = attachmentText.toPlainText();
+			if (fileName.isEmpty() && !content.isEmpty())
+			{
+				message->setText("Укажите имя вложения.");
+				continue;
+			}
+			if (previous["hasText"].toBool() && !fileName.isEmpty() && content.trimmed().isEmpty())
+			{
+				message->setText("Для повторной проверки нужен текст вложения.");
+				continue;
+			}
+			QJsonArray files;
+			if (!fileName.isEmpty())
+				files.append(QJsonObject{{"name", fileName}, {"text", content}});
+			if (body.toPlainText().size() + content.size() > 50000)
+				throw InputError("Текст письма превышает 50 000 символов.");
+			if (editing && (subject.text().contains("[номер скрыт]") || body.toPlainText().contains("[номер скрыт]")))
+				throw InputError("Для повторной проверки замените скрытый номер исходным значением.");
+
+			bool incoming = direction.currentIndex() == 1;
+			QString email = author.currentText();
+			MailAnalyzer check(db);
+			QJsonObject letter = {
+				{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+				{"sender", incoming ? recipient.text() : email},
+				{"recipient", incoming ? email : recipient.text()},
+				{"subject", subject.text()}, {"body", body.toPlainText()},
+				{"sent", args["sent"].toString()}, {"attachments", files}
+			};
+			QJsonObject checked = check.Check(letter, email);
+			checked["hasText"] = !content.isEmpty();
+			QString data = QString::fromUtf8(QJsonDocument(checked).toJson(QJsonDocument::Compact));
+			db.Run("saveManualEvent", {{"person", author.currentData()}, {"data", data},
+				{"key", editing ? args["key"] : QVariant(0)}, {"version", editing ? args["version"] : QVariant(0)}});
 		}
-		catch (const InputError& error)
+		catch (const AppError& error)
 		{
 			message->setText(QString::fromUtf8(error.what()));
 			continue;
 		}
-		QTime minute(time.time().hour(),time.time().minute());
-		if (editing && day.date()==originalDay && minute==originalMinute)
-			args.insert("sent",originalTimestamp);
-		else
-			args.insert("sent",QDateTime(day.date(),minute,QTimeZone::utc()).toString(Qt::ISODate));
-		if (editing && !Confirm(this,"Изменить событие?\n"+Description(row),"Изменить"))
-			return;
-		QString fileName = attachment.text().trimmed();
-		QString content = attachmentText.toPlainText();
-		if (fileName.isEmpty() && !content.isEmpty())
-		{
-			message->setText("Укажите имя вложения.");
-			continue;
-		}
-		if (previous["hasText"].toBool() && !fileName.isEmpty() && content.trimmed().isEmpty())
-		{
-			message->setText("Для повторной проверки нужен текст вложения.");
-			continue;
-		}
-		QJsonArray files;
-		if (!fileName.isEmpty())
-			files.append(QJsonObject{{"name", fileName}, {"text", content}});
-		if (body.toPlainText().size() + content.size() > 50000)
-			throw InputError("Текст письма превышает 50 000 символов.");
-		if (editing && (subject.text().contains("[номер скрыт]") || body.toPlainText().contains("[номер скрыт]")))
-			throw InputError("Для повторной проверки замените скрытый номер исходным значением.");
-
-		bool incoming = direction.currentIndex() == 1;
-		QString email = author.currentText();
-		MailAnalyzer check(db);
-		QJsonObject letter = {
-			{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
-			{"sender", incoming ? recipient.text() : email},
-			{"recipient", incoming ? email : recipient.text()},
-			{"subject", subject.text()}, {"body", body.toPlainText()},
-			{"sent", args["sent"].toString()}, {"attachments", files}
-		};
-		QJsonObject checked = check.Check(letter, email);
-		checked["hasText"] = !content.isEmpty();
-		QString data = QString::fromUtf8(QJsonDocument(checked).toJson(QJsonDocument::Compact));
-		db.Run("saveManualEvent", {{"person", author.currentData()}, {"data", data},
-			{"key", editing ? args["key"] : QVariant(0)}, {"version", editing ? args["version"] : QVariant(0)}});
 		Search();
 		return;
 	}

@@ -80,7 +80,6 @@ void BackupService::Restore(const QString& data, const QString& safetyPath, cons
 		throw DatabaseError("Не удалось начать восстановление.");
 	try
 	{
-		// Пока сохраняется текущая версия, другие пользователи не могут менять записи.
 		db.Run("lockCopy");
 		Export(safetyPath, password);
 		db.Run("restoreCopy", {{"copy", data}});

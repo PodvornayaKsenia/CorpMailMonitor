@@ -74,14 +74,13 @@ void Database::CreateUser(const QString& name, const QString& email,
 	Run("createUser", values);
 }
 
-void Database::Open(const QString& name, const QString& password)
+int Database::Open(const QString& name, const QString& password)
 {
 	CheckLogin(name);
 	QSqlQuery request = Run("challenge", {{"login", name}});
 	if (!request.next())
 		throw DatabaseError("Не удалось начать вход.");
 
-	// Первые 16 байт содержат соль, остальные 32 меняются при каждом входе.
 	QByteArray data = QByteArray::fromHex(request.value(0).toByteArray());
 	if (data.size() != 48)
 		throw DatabaseError("Ошибка данных входа.");
@@ -102,12 +101,13 @@ void Database::Open(const QString& name, const QString& password)
 
 	int seconds = session.value(3).toInt();
 	if (seconds > 0)
-		throw InputError(QString("Слишком много попыток. Повторите вход через %1 с.").arg(seconds));
+		return seconds;
 	login = session.value(0).toString();
 	QString job = session.value(1).toString();
 	admin = job == "admin";
 	security = admin || job == "security";
 	temporary = session.value(2).toBool();
+	return 0;
 }
 
 void Database::ChangePassword(const QString& password)
